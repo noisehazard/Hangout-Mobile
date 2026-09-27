@@ -217,13 +217,106 @@ written to the GDPR standard covers both.
       two phone screenshots, short description (80 chars), full description,
       category, and a public contact email.
 
-### 4. Device testing
+### 4. Security review (2026-09-27)
+
+A full pass over the schema, the RLS policies, the edge functions, storage and
+the client. Fixed in code and committed; **none of it is live until migration
+`0024` is applied and the functions are redeployed.**
+
+#### Fixed — apply these to land them
+
+- [ ] **Apply `0024_location_privacy_hardening.sql`.** It closes the two holes
+      that made the approximate-location promise untrue:
+      - `events` was directly selectable over PostgREST, and the row carries
+        `location`. Any signed-in user could read the exact coordinates of
+        every event they could see, `location_precision` notwithstanding — the
+        fuzzing in `nearby_events`/`get_event` was decoration on a table you
+        could just SELECT. `link_token` leaked the same way. Fixed with a
+        fail-closed column grant list; `location`, `link_token` and the new
+        `fuzz_seed` are no longer granted to clients, and the four readers that
+        need the column became `security definer`.
+      - The fuzz offset came from `md5(event_id)`, and the event id ships to
+        the client in the same row — public arithmetic, so subtract it and you
+        have the exact point. Fixed with a per-event `fuzz_seed` that never
+        leaves the database.
+      - Also caps `client_errors` inserts at 60/hour per account, so one
+        account cannot flood the alert channel through the webhook.
+- [ ] **Set `FUNCTION_SECRET` and add the header BEFORE redeploying the
+      functions**, or push and alerting stop dead. All three run with the
+      service role key and were deployed `--no-verify-jwt`, so the open
+      internet could call them: `send-push` burns invocations and Expo quota,
+      and `error-alert` takes a `record` from the request body and forwards it
+      to Telegram — an anonymous caller could write anything into the alert
+      channel, as often as it liked. They now require a shared secret.
+
+      ```
+      supabase secrets set FUNCTION_SECRET=<generated value>
+      ```
+
+      then add `x-hangout-secret: <same value>` to the HTTP headers of both
+      Database Webhooks and of the two cron jobs, and only then
+      `supabase functions deploy`.
+- [x] **`allowBackup` is now false.** It was true, and the Supabase refresh
+      token sits in AsyncStorage unencrypted, so app data — session included —
+      was extractable over adb backup. Takes effect on the next prebuild.
+- [x] **Leaflet is pinned with SRI.** It loads from unpkg into a WebView that
+      can post messages back to the app; without integrity hashes a bad CDN
+      response runs arbitrary code with access to every event's coordinates.
+      **Smoke-test the map on a device before release** — a wrong hash makes
+      the map refuse to load, and that could not be verified here.
+- [x] **Error messages are redacted before they are logged.** The global
+      handler shipped `error.message` straight to `client_errors` and on to
+      Telegram; JWTs, bearer tokens, credential query parameters, push tokens
+      and email addresses are now stripped first.
+- [x] **The privacy policy now discloses the third parties the app contacts.**
+      It claimed data went to Supabase and said nothing about map tiles and
+      place search going to OpenStreetMap/Nominatim with the user's IP, or
+      notification text going to Expo. That understatement is exactly what the
+      Data safety form gets rejected for.
+
+#### Still open — needs the dashboard, not the repo
+
+- [ ] **`event-photos` has no policies in any migration.** `uploadEventPhoto`
+      writes to it, but only the `avatars` bucket is created and policed in
+      `0012`. That bucket was made by hand and its rules are unreviewed — open
+      the dashboard and check who can write and delete. Note the object path is
+      `<timestamp>-<random>.jpg` at the bucket root with no per-user folder, so
+      an owner-scoped policy is not even expressible until the path scheme
+      changes to `<uid>/...` the way avatars does.
+- [ ] **Neither bucket has a size or MIME limit.** The client sends
+      `image/jpeg`, but the client is not the only thing that can call the
+      storage API. Any verified account can upload a file of any type and any
+      size. Set `file_size_limit` and `allowed_mime_types` on both buckets —
+      this is storage cost and, more to the point, arbitrary content hosted
+      under the name of a physical person.
+- [ ] **`profiles` is readable in full by every signed-in user**
+      (`using (true)`), which includes `is_admin`, `banned` and `verified`.
+      Nothing secret, but it hands an attacker the admin list. Narrow it to the
+      columns the app actually renders.
+
+#### Looked at and judged acceptable
+
+- `register_push_token` rebinds a token to the caller on conflict, so anyone
+  holding another device's Expo token could capture its notifications. Keeping
+  it: the rebinding is what lets a second account sign in on the same device,
+  RLS stops tokens being read out of the table, and the alternative breaks a
+  real flow.
+- The map WebView never renders event text into the DOM — markers are built
+  from counts and timestamps — so there is no XSS path through event titles.
+- Every `SECURITY DEFINER` function sets `search_path = public`, and the
+  dangerous RPCs (`claim_notifications`, `admin_metrics_for_digest`,
+  `error_digest`) are revoked from `anon` and `authenticated`.
+- `soft_launch_metrics` is granted to `authenticated` but gated on
+  `is_admin()` inside, so the client-side admin check is not load-bearing.
+
+### 5. Device testing
 
 Nothing in the push client has run on real hardware. Unverified: Expo token
 registration, notification delivery, tap-to-open routing, and Google sign-in
 (which cannot work in Expo Go — it needs the installed build).
 
-Needs `npx expo run:android` on a real phone.
+Needs `npx expo run:android` on a real phone. Add the map smoke-test from
+section 4 to that run.
 
 ---
 

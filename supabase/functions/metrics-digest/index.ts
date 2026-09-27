@@ -1,8 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { rejectUnauthorised } from '../_shared/auth.ts';
 import { sendAlert } from '../_shared/telegram.ts';
 import { formatMetricsMail, type MetricsRow } from './format.ts';
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  const unauthorised = rejectUnauthorised(req);
+  if (unauthorised) return unauthorised;
+
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,

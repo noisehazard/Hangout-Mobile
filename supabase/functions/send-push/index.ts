@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { rejectUnauthorised } from '../_shared/auth.ts';
 import {
   buildExpoPushMessages,
   chunk,
@@ -9,7 +10,10 @@ import {
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  const unauthorised = rejectUnauthorised(req);
+  if (unauthorised) return unauthorised;
+
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,

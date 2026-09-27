@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { rejectUnauthorised } from '../_shared/auth.ts';
 import { sendAlert } from '../_shared/telegram.ts';
 import {
   formatCrashMail,
@@ -8,6 +9,9 @@ import {
 } from './format.ts';
 
 Deno.serve(async (req) => {
+  const unauthorised = rejectUnauthorised(req);
+  if (unauthorised) return unauthorised;
+
   let payload: Record<string, unknown> = {};
   try {
     payload = await req.json();

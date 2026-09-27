@@ -58,3 +58,8 @@ service-account*.json
 # Local working notes and agent config
 docs/
 AGENTS.md
+
+# Local build artifacts
+*.ipa
+*.apk
+*.aab

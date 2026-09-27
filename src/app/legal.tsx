@@ -41,6 +41,8 @@ export default function LegalScreen() {
       <P>To show hangouts near you, run the friends and event features, keep the service safe (blocking, reporting, moderation), and operate the app. We do not sell your data.</P>
       <H>Sharing</H>
       <P>Data is stored with our backend provider, Supabase. Other users see what you choose to share: your handle, events, messages in events you join, and — depending on your per-event setting — an exact or approximate event location.</P>
+      <H>Third parties the app contacts</H>
+      <P>The map is drawn with tiles from OpenStreetMap, and searching for a place or naming a point on the map sends that query to OpenStreetMap&apos;s Nominatim service. Those requests carry the area of the map you are looking at, or the place you typed, together with your device&apos;s IP address, and they reach OpenStreetMap directly rather than through us. Push notifications are delivered by Expo&apos;s push service, which receives the device token and the text of the notification.</P>
       <H>Location</H>
       <P>Events you post as &quot;approximate&quot; are shown to non-members at a fuzzed location; the exact spot is shared only with the host, accepted friends, and people who join.</P>
       <H>Diagnostics</H>
