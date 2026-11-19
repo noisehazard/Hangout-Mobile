@@ -8,7 +8,9 @@
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "test": "npm test --workspaces --if-present",
+    "test": "npm run test:workspaces && npm run test:functions",
+    "test:workspaces": "npm test --workspaces --if-present",
+    "test:functions": "jest --config supabase/functions/jest.config.js",
     "build:shared": "npm run build -w @hangout/shared"
   }
 }
