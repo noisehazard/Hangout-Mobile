@@ -1,11 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { Pool } from 'pg';
+import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Claims } from '../src/auth/jwt-verifier';
+import { toEnvelope } from '../src/common/http-exception.filter';
 import { createPool } from '../src/db/db.module';
 import { DbService } from '../src/db/db.service';
 import { UserError } from '../src/db/pg-errors';
-import { assertLocalDatabase, localEnv } from './helpers/local-env';
+import { assertLocalDatabase, LOCAL_SUPERUSER_URL, localEnv } from './helpers/local-env';
 
 const env = localEnv();
 assertLocalDatabase(env.DATABASE_URL);
@@ -149,8 +150,107 @@ describe('DbService.asCaller (local Supabase)', () => {
   });
 
   it('refuses a non-local DATABASE_URL', () => {
-    expect(() => assertLocalDatabase('postgresql://x@db.abc.supabase.co/postgres')).toThrow();
+    for (const bad of [
+      'postgresql://x@db.abc.supabase.co/postgres',
+      'postgresql://x@localhost:54322/postgres?host=db.abc.supabase.co',
+      'postgresql://x@127.0.0.1:54322/postgres?host=127.0.0.1',
+      'postgresql://x@localhost:54322/postgres?hostaddr=203.0.113.7',
+      'postgresql://x@localhost:54322/postgres?HOSTADDR=203.0.113.7',
+      'postgresql://x@%2Fvar%2Frun%2Fpostgresql/postgres',
+      'socket:/var/run/postgresql?db=postgres',
+      '/var/run/postgresql postgres',
+      'not a url',
+    ]) {
+      expect(() => assertLocalDatabase(bad), bad).toThrow(/Refusing/);
+    }
     expect(() => assertLocalDatabase('postgresql://x@127.0.0.1:54322/postgres')).not.toThrow();
     expect(() => assertLocalDatabase('postgresql://x@localhost:54322/postgres')).not.toThrow();
+  });
+});
+
+describe('DbService survives dropped connections (local Supabase)', () => {
+  let admin: Client;
+
+  const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const backendPid = (db: DbService) =>
+    db.asCaller(anonClaims, async (tx) => Number(firstRow(await tx.execute(sql`select pg_backend_pid() as pid`)).pid));
+  const terminate = async (pid: number) => {
+    const r = await admin.query('select pg_terminate_backend($1) as ok', [pid]);
+    expect(r.rows[0].ok).toBe(true);
+    // Wait until the backend is gone so the client has seen the disconnect.
+    for (let i = 0; i < 50; i++) {
+      const left = await admin.query('select 1 from pg_stat_activity where pid = $1', [pid]);
+      if (left.rowCount === 0) break;
+      await delay(20);
+    }
+    await delay(100);
+  };
+
+  beforeAll(async () => {
+    assertLocalDatabase(LOCAL_SUPERUSER_URL);
+    admin = new Client({ connectionString: LOCAL_SUPERUSER_URL });
+    await admin.connect();
+  });
+
+  afterAll(async () => {
+    await admin.end();
+  });
+
+  it('an idle pooled backend being terminated does not crash the process', async () => {
+    const pool = createPool(env.DATABASE_URL);
+    const db = new DbService(pool);
+    try {
+      const pid = await backendPid(db);
+      expect(pool.idleCount).toBe(1);
+      await terminate(pid);
+      // pg-pool dropped the broken idle client instead of crashing on the unhandled 'error'.
+      expect(pool.idleCount).toBe(0);
+      const next = await backendPid(db);
+      expect(next).not.toBe(pid);
+    } finally {
+      await db.onModuleDestroy();
+    }
+  });
+
+  it('a backend terminated mid-request rejects with a 500-class error and the next request works', async () => {
+    const pool = createPool(env.DATABASE_URL);
+    const db = new DbService(pool);
+    try {
+      let reportPid!: (pid: number) => void;
+      const pidKnown = new Promise<number>((r) => (reportPid = r));
+      let openGate!: () => void;
+      const gate = new Promise<void>((r) => (openGate = r));
+
+      const inFlight = db.asCaller(userClaims(USER_A), async (tx) => {
+        reportPid(Number(firstRow(await tx.execute(sql`select pg_backend_pid() as pid`)).pid));
+        await gate;
+        return tx.execute(sql`select auth.uid() as uid`);
+      });
+      const outcome = inFlight.then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+
+      const pid = await pidKnown;
+      await terminate(pid);
+      openGate();
+
+      const result = await outcome;
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).not.toBeInstanceOf(UserError);
+        expect(toEnvelope(result.error).status).toBe(500);
+      }
+      // The dead client was destroyed, not returned to the pool.
+      expect(pool.totalCount).toBe(0);
+
+      const row = await db.asCaller(userClaims(USER_B), async (tx) =>
+        firstRow(await tx.execute(sql`select auth.uid() as uid, pg_backend_pid() as pid`)),
+      );
+      expect(row.uid).toBe(USER_B);
+      expect(Number(row.pid)).not.toBe(pid);
+    } finally {
+      await db.onModuleDestroy();
+    }
   });
 });

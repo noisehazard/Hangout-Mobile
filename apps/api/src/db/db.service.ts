@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
@@ -24,6 +24,13 @@ function setRoleStatement(role: unknown): string {
   return SET_ROLE[role];
 }
 
+const logger = new Logger('DbService');
+
+/** While checked out, pg-pool removes its own error listener, so a dropped connection would crash Node. */
+function onClientError(err: Error): void {
+  logger.error(`Database client error during a request: ${err.message}`);
+}
+
 @Injectable()
 export class DbService implements OnModuleDestroy {
   constructor(@Inject(DB_POOL) private readonly pool: Pool) {}
@@ -37,6 +44,7 @@ export class DbService implements OnModuleDestroy {
     const setRole = setRoleStatement(claims.role);
     const claimsJson = JSON.stringify(claims.raw);
     const client = await this.pool.connect();
+    client.on('error', onClientError);
     let fnError: { error: unknown } | undefined;
     try {
       const result = await drizzle({ client }).transaction(async (tx) => {
@@ -53,12 +61,14 @@ export class DbService implements OnModuleDestroy {
           throw error;
         }
       });
+      client.removeListener('error', onClientError);
       client.release();
       return result;
     } catch (error) {
       // Drizzle rethrows our error only after a successful ROLLBACK. Anything else (BEGIN,
       // COMMIT or ROLLBACK failed) leaves the connection in an unknown state: destroy it.
       const rolledBack = fnError !== undefined && fnError.error === error;
+      client.removeListener('error', onClientError);
       client.release(rolledBack ? undefined : true);
       throw mapPgError(error);
     }
