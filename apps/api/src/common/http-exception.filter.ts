@@ -43,7 +43,7 @@ export function toEnvelope(exception: unknown): Mapped {
     const code = codeForStatus(status);
     if (code === 'internal') {
       logger.error(exception.stack ?? exception.message);
-      return { status, body: { error: { code, message: 'Internal server error' } } };
+      return { status, body: { error: { code, message: 'Something went wrong.' } } };
     }
     return { status, body: { error: { code, message: httpMessage(exception) } } };
   }
@@ -61,7 +61,7 @@ export function toEnvelope(exception: unknown): Mapped {
     return { status, body: { error: { code, message } } };
   }
   logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception));
-  return { status: 500, body: { error: { code: 'internal', message: 'Internal server error' } } };
+  return { status: 500, body: { error: { code: 'internal', message: 'Something went wrong.' } } };
 }
 
 @Catch()

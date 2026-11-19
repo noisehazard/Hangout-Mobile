@@ -34,6 +34,11 @@ class TestController {
     return { sub: claims.sub };
   }
 
+  @Get('boom')
+  boom(): never {
+    throw new Error('boom secret detail');
+  }
+
   @Public()
   @Get('public')
   publicRoute(@CurrentClaims() claims: Claims) {
@@ -113,6 +118,31 @@ describe('app', () => {
       .set('Authorization', 'Bearer garbage');
     expect(bad.status).toBe(401);
     expectEnvelope(bad.body, 'unauthorized');
+  });
+
+  it('unexpected errors return a generic 500 envelope without leaking details', async () => {
+    const t = await token({ aud: 'authenticated', role: 'authenticated', sub: SUB });
+    const res = await request(app.getHttpServer()).get('/test/boom').set('Authorization', `Bearer ${t}`);
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: { code: 'internal', message: 'Something went wrong.' } });
+    expect(JSON.stringify(res.body)).not.toContain('boom');
+  });
+
+  it('rejects a service_role token with a 401 envelope', async () => {
+    const t = await token({ aud: 'authenticated', role: 'service_role', sub: SUB });
+    const res = await request(app.getHttpServer()).get('/test/protected').set('Authorization', `Bearer ${t}`);
+    expect(res.status).toBe(401);
+    expectEnvelope(res.body, 'unauthorized');
+  });
+
+  it('rejects an expired token with a 401 envelope', async () => {
+    const t = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setExpirationTime(Math.floor(Date.now() / 1000) - 3600)
+      .sign(new TextEncoder().encode(SECRET));
+    const res = await request(app.getHttpServer()).get('/test/protected').set('Authorization', `Bearer ${t}`);
+    expect(res.status).toBe(401);
+    expectEnvelope(res.body, 'unauthorized');
   });
 
   it('unknown route returns 404 envelope', async () => {
