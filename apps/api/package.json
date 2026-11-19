@@ -9,6 +9,7 @@
     "start": "node dist/main.js",
     "start:dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "test": "vitest run",
+    "test:int": "vitest run -c vitest.int.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src test"
   },
@@ -17,7 +18,9 @@
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
+    "drizzle-orm": "^0.45.4",
     "jose": "^6.0.0",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.0",
     "zod": "^4.0.0"
@@ -28,6 +31,7 @@
     "@swc/core": "^1.10.0",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.0",
     "eslint": "^9.0.0",
     "supertest": "^7.0.0",

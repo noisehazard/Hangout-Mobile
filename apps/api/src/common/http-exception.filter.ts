@@ -1,5 +1,6 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import { ApiError, type ApiErrorBody, type ApiErrorCode } from '@hangout/shared';
+import { UserError } from '../db/pg-errors';
 
 type Mapped = { status: number; body: ApiErrorBody };
 
@@ -37,6 +38,9 @@ export function toEnvelope(exception: unknown): Mapped {
       status: exception.status,
       body: { error: { code: exception.code, message: exception.message } },
     };
+  }
+  if (exception instanceof UserError) {
+    return { status: 400, body: { error: { code: 'user_error', message: exception.message } } };
   }
   if (exception instanceof HttpException) {
     const status = exception.getStatus();
