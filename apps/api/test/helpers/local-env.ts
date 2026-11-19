@@ -18,7 +18,10 @@ export const LOCAL_API_PASSWORD = 'hangout_api_local';
 export const LOCAL_API_URL = `postgresql://hangout_api:${LOCAL_API_PASSWORD}@127.0.0.1:54322/postgres`;
 
 /** Supabase CLI's well-known local JWT secret (local stack only). */
-const LOCAL_JWT_SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long';
+export const LOCAL_JWT_SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long';
+
+/** The local stack's API gateway (Auth lives under /auth/v1). */
+export const LOCAL_SUPABASE_URL = 'http://127.0.0.1:54321';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
 
@@ -53,10 +56,19 @@ export function assertLocalDatabase(url: string): void {
 export function localEnv(): Env {
   const env = loadEnv({
     DATABASE_URL: LOCAL_API_URL,
-    SUPABASE_URL: 'http://127.0.0.1:54321',
+    SUPABASE_URL: LOCAL_SUPABASE_URL,
     SUPABASE_JWT_SECRET: LOCAL_JWT_SECRET,
     NODE_ENV: 'test',
   });
   assertLocalDatabase(env.DATABASE_URL);
   return env;
+}
+
+/**
+ * Like `localEnv`, but with no JWT secret, so the API verifies tokens against the local Auth
+ * server's JWKS. The local stack signs real user sessions with ES256, so tests that use tokens
+ * issued by local Auth need this; `localEnv` (HS256) only verifies tokens signed with the secret.
+ */
+export function localEnvJwks(): Env {
+  return { ...localEnv(), SUPABASE_JWT_SECRET: undefined };
 }

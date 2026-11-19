@@ -16,8 +16,10 @@ export function createPool(databaseUrl: string): Pool {
 
 @Module({})
 export class DbModule {
+  /** Global: every feature module can inject `DbService` without importing this one. */
   static register(databaseUrl: string): DynamicModule {
     return {
+      global: true,
       module: DbModule,
       providers: [{ provide: DB_POOL, useFactory: () => createPool(databaseUrl) }, DbService],
       exports: [DbService],
