@@ -318,6 +318,16 @@ registration, notification delivery, tap-to-open routing, and Google sign-in
 Needs `npx expo run:android` on a real phone. Add the map smoke-test from
 section 4 to that run.
 
+### 6. Web + API
+
+- `0024` as originally committed fails on `my_events` (it dropped the `visibility`
+  column); use the fixed file. If it was ever run on live, it rolled back.
+- Confirm `0024` is applied on live before the API goes live (status unknown on
+  2026-11-19).
+- Apply `0025_api_role.sql` on the live project and set a strong password:
+  `alter role hangout_api password '<generated>'` — store it only in Render's
+  env.
+
 ---
 
 ## Known issues, priority order

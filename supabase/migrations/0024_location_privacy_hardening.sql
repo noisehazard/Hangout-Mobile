@@ -183,7 +183,7 @@ returns table (
   theme text, photo_url text, latitude double precision, longitude double precision,
   open_to_strangers boolean, starts_at timestamptz, ends_at timestamptz,
   attendee_count bigint, location_name text, friends_going bigint,
-  location_precision text, approximate boolean
+  location_precision text, approximate boolean, visibility text
 )
 language sql stable security definer set search_path = public as $$
   with base as (
@@ -193,7 +193,7 @@ language sql stable security definer set search_path = public as $$
            ST_X(e.location::geometry) as tlng,
            e.fuzz_seed,
            e.open_to_strangers, e.starts_at, e.ends_at, e.location_name,
-           e.location_precision,
+           e.location_precision, e.visibility,
            (e.location_precision = 'approx'
             and not public.can_see_exact(e.id, e.host_id)) as approximate
     from public.events e
@@ -214,7 +214,7 @@ language sql stable security definer set search_path = public as $$
             on ((f.requester_id = auth.uid() and f.addressee_id = fa.profile_id)
              or (f.requester_id = fa.profile_id and f.addressee_id = auth.uid()))
           where fa.event_id = b.id and f.status = 'accepted'),
-         b.location_precision, b.approximate
+         b.location_precision, b.approximate, b.visibility
   from base b
   order by b.starts_at desc;
 $$;
