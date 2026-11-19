@@ -39,8 +39,8 @@ yarn-error.*
 example
 
 # generated native folders
-/ios
-/android
+apps/mobile/ios/
+apps/mobile/android/
 .planning/
 
 # Local env with Supabase keys
@@ -54,6 +54,15 @@ Supabase Password.txt
 google-services.json
 *-firebase-adminsdk-*.json
 service-account*.json
+
+# Monorepo
+apps/*/.env
+.next/
+apps/api/dist/
+packages/*/dist/
+supabase/.temp/
+supabase/.branches/
+.tmp-export/
 
 # Local working notes and agent config
 docs/

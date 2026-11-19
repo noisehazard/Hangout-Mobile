@@ -27,10 +27,23 @@ planned for a later cycle.
 GPS prompt; in production it asks for location permission and centers on the user (falling back to
 Chișinău if denied or slow). Nearby events are queried *around* whatever the center is.
 
+## Where things live
+
+This is an npm-workspaces monorepo (Node 22, see `.nvmrc`).
+
+- `apps/mobile` — the Expo app (`@hangout/mobile`). Its `.env`, `google-services.json`, `scripts/`
+  and generated `android/` / `ios/` folders live here.
+- `apps/api`, `apps/web`, `packages/shared` — planned (`@hangout/api`, `@hangout/web`,
+  `@hangout/shared`).
+- `supabase/` — migrations and edge functions (stays at the repo root).
+
+From the repo root, `npm run typecheck`, `npm run lint` and `npm test` fan out to every workspace.
+
 ## Run it
 
 ```bash
-npm install       # if you haven't already
+npm install                # once, at the repo root (installs every workspace)
+cd apps/mobile
 npx expo start
 ```
 
@@ -45,7 +58,7 @@ The app needs a Supabase project to talk to:
 2. Authentication → Providers: enable **Anonymous sign-ins** and **Email**.
 3. SQL Editor: run the files in `supabase/migrations/` in numerical order. They are
    idempotent, so re-running one is safe.
-4. Create a `.env` in the project root with your project's values (the **publishable/anon**
+4. Create a `.env` in `apps/mobile/` with your project's values (the **publishable/anon**
    key — never the secret key):
 
    ```
@@ -85,6 +98,8 @@ values ('<your-uid>', '00000000-0000-0000-0000-0000000000f2', 'accepted');
 ```
 
 ### Local emulator scripts (Windows)
+
+Run these from `apps/mobile/`.
 
 The Android SDK, JDK, and emulator live under `D:\Android` (see the scripts for exact paths).
 Three helpers wrap the whole flow:

@@ -20,14 +20,14 @@ workflows:
         script: npm ci
 
       - name: Generate the native iOS project
-        script: npx expo prebuild --platform ios --clean
+        script: cd apps/mobile && npx expo prebuild --platform ios --clean
 
       - name: Install CocoaPods
-        script: cd ios && pod install
+        script: cd apps/mobile/ios && pod install
 
       - name: Build unsigned .app for device
         script: |
-          cd ios
+          cd apps/mobile/ios
           WORKSPACE=$(ls -d *.xcworkspace | head -1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "Building scheme $SCHEME from $WORKSPACE"
@@ -50,7 +50,7 @@ workflows:
 
       - name: Package the .app into an .ipa
         script: |
-          cd ios/build/Build/Products/Debug-iphoneos
+          cd apps/mobile/ios/build/Build/Products/Debug-iphoneos
           rm -rf Payload Hangout-dev-client.ipa
           mkdir -p Payload
           cp -R *.app Payload/
@@ -58,8 +58,8 @@ workflows:
           ls -lh Hangout-dev-client.ipa
 
     artifacts:
-      - ios/build/Build/Products/Debug-iphoneos/*.ipa
-      - ios/build/Build/Products/Debug-iphoneos/*.app
+      - apps/mobile/ios/build/Build/Products/Debug-iphoneos/*.ipa
+      - apps/mobile/ios/build/Build/Products/Debug-iphoneos/*.app
 
     # Optional: get the .ipa mailed to you instead of downloading from the UI.
     # publishing:
