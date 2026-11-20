@@ -21,7 +21,8 @@ Keep this current the same way `FEATURES.md` is kept current.
 - `npx expo prebuild -p android --clean` run after the rename. Native project is
   on `com.hangout.app`, `google-services.json` is copied in, FCM default channel
   is `default` (matches `ANDROID_CHANNEL_ID`), deep-link scheme is `hangout`.
-- Migrations 0001–0023 all applied.
+- Migrations 0001–0023 all applied. `0024` onward: see §4 and §6 (0024's live
+  status is unknown).
 - Database Webhook "Alert on client error" on `client_errors` INSERT →
   `error-alert`, verified end to end: a fatal test row produced a Telegram
   alert. Crons `error-digest-daily` and `metrics-digest-weekly` registered and
@@ -145,8 +146,9 @@ without installing the app**. That URL is declared in the Data safety form.
 page (`/delete-account`) are built and verified locally; both URLs are now
 blocked only on hosting and a domain (Plan 7). For web deletion to work, the
 live Supabase **Magic Link** email template must contain `{{ .Token }}`,
-otherwise the email carries only a link and no code to type (the default
-template, and the local one, have no code).
+otherwise the email carries only a link and no code to type. The default
+template has no code; the local one (`supabase/templates/magic_link.html`)
+already sends `{{ .Token }}`, mirroring what live needs.
 
 Both need the website to be hosted (see the "no domain registered" note). Two static pages on a registered domain unblock both. This is now the
 longest pole in the launch.
@@ -231,8 +233,11 @@ the client. Fixed in code and committed; **none of it is live until migration
 
 #### URGENT (found 2026-11-20) — apply `0026_write_hardening.sql` now
 
-- [ ] **Apply `0026_write_hardening.sql` on live as soon as possible**, after the
-      fixed `0024`. Until then, any signed-in phone, including an anonymous guest,
+- [ ] **Apply `0026_write_hardening.sql` on live as soon as possible,
+      independent of `0024`.** 0026 does not depend on 0024 (they touch different
+      functions), so either order is fine, and re-running the fixed 0024 later is
+      harmless. A SQL editor paste runs as one transaction, so if anything in it
+      fails, nothing is applied (it fails safe). Until 0026 is live, any signed-in phone, including an anonymous guest,
       can write tables directly with the public anon key and skip every rule:
       make itself **admin** (`profiles.is_admin`), mark itself verified or lift
       its ban, join any hangout and get its exact point (`event_attendees`),
@@ -245,7 +250,10 @@ the client. Fixed in code and committed; **none of it is live until migration
       recent `banned = false` flips.
 - [ ] **Not fixable by a migration — ask Supabase support:** PostGIS's
       `public.spatial_ref_sys` is owned by `supabase_admin`, has no RLS, and every
-      signed-in client can INSERT/UPDATE/DELETE it. Deleting SRID 4326 would break
+      client can INSERT/UPDATE/DELETE it: signed-in users, and `anon` too (the
+      public key alone, no sign-in needed). First confirm it is in `public` on
+      live: `select relnamespace::regnamespace from pg_class where relname = 'spatial_ref_sys';`
+      (`public` means exposed; `extensions` means it was already moved out of reach). Deleting SRID 4326 would break
       every location query (denial of service, not a data leak). Only the owner can
       `revoke insert, update, delete on public.spatial_ref_sys from anon, authenticated;`.
 
@@ -346,13 +354,31 @@ section 4 to that run.
 
 ### 6. Web + API
 
+- `0026_write_hardening.sql`: apply now, independent of `0024` (see the §4
+  URGENT block). Either order is fine; re-running the fixed 0024 later is
+  harmless. A SQL editor paste runs as one transaction, so a failure applies
+  nothing.
 - `0024` as originally committed fails on `my_events` (it dropped the `visibility`
-  column); use the fixed file. If it was ever run on live, it rolled back.
+  column); use the fixed file. If the original was ever run on live, it would
+  have rolled back. Verify with
+  `select version from supabase_migrations.schema_migrations order by version;`.
+  If migrations were pasted by hand that table may be empty; then check
+  `select prosecdef from pg_proc where proname = 'nearby_events';` — `true` means
+  0024 is live.
 - Confirm `0024` is applied on live before the API goes live (status unknown on
   2026-11-19).
 - Apply `0025_api_role.sql` on the live project and set a strong password:
   `alter role hangout_api password '<generated>'` — store it only in Render's
   env.
+- The API on Render must connect through the **Supavisor pooler in transaction
+  mode** (port 6543), with user `hangout_api.<project-ref>`. Render's free tier has
+  no IPv6, and the direct database host is IPv6-only. Transaction mode is
+  compatible because every request runs as exactly one transaction (`asCaller`
+  uses only `set local` / transaction-local settings).
+- [ ] **Before merging:** run `npx expo run:android` from `apps/mobile` once (it
+  needs the recreated `google-services.json` and `.env` in `apps/mobile`).
+- Deferred to Plan 2: `GET /health/db` is not implemented (plan constraint);
+  `/health` does not touch the database.
 
 ---
 

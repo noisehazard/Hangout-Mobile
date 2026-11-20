@@ -33,8 +33,12 @@ This is an npm-workspaces monorepo (Node 22, see `.nvmrc`).
 
 - `apps/mobile` — the Expo app (`@hangout/mobile`). Its `.env`, `google-services.json`, `scripts/`
   and generated `android/` / `ios/` folders live here.
-- `apps/api`, `apps/web`, `packages/shared` — planned (`@hangout/api`, `@hangout/web`,
-  `@hangout/shared`).
+- `apps/api` — Hangout's own HTTP API (`@hangout/api`, NestJS). It connects to Postgres as the
+  low-privilege `hangout_api` login and runs each request as the caller (`set local role`).
+- `apps/web` — the website (`@hangout/web`, Next.js): public privacy/terms pages, web account
+  deletion, and the browser app shell under `/app`.
+- `packages/shared` — `@hangout/shared`: the API contract, error shapes, contact details and
+  legal copy used by the phone app, the API and the website.
 - `supabase/` — migrations and edge functions (stays at the repo root).
 
 From the repo root, `npm run typecheck`, `npm run lint` and `npm test` fan out to every workspace.
@@ -56,8 +60,12 @@ The app needs a Supabase project to talk to:
 
 1. Create a free project at https://supabase.com.
 2. Authentication → Providers: enable **Anonymous sign-ins** and **Email**.
-3. SQL Editor: run the files in `supabase/migrations/` in numerical order. They are
-   idempotent, so re-running one is safe.
+3. SQL Editor: run the files in `supabase/migrations/` in numerical order. Re-running is safe
+   **only as the full sequence, in order, through the latest file.** Many older files
+   `create or replace` RPCs without `security definer`, so re-running any file older than
+   `0026_write_hardening` on its own silently reverts 0026 and breaks creating, joining,
+   inviting and friending for everyone. If you ever re-run an older file, re-run 0026 right
+   after it.
 4. Create a `.env` in `apps/mobile/` with your project's values (the **publishable/anon**
    key — never the secret key):
 
