@@ -55,12 +55,15 @@ export class JwtVerifier {
         throw new InvalidTokenError('Missing subject');
       }
     }
+    // An anon token never identifies anyone, even if it carries a sub. Strip it from the raw
+    // claims too: they become request.jwt.claims, and auth.uid() falls back to their sub.
+    const raw = { ...(payload as Record<string, unknown>) };
+    if (role !== 'authenticated') delete raw.sub;
     return {
-      // An anon token never identifies anyone, even if it carries a sub.
       sub: role === 'authenticated' ? (payload.sub as string) : null,
       role,
       isAnonymous: payload.is_anonymous === true,
-      raw: payload as Record<string, unknown>,
+      raw,
     };
   }
 

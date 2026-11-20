@@ -109,6 +109,7 @@ describe('JwtVerifier (HS256)', () => {
   it('never returns a sub for an anon token, even if it carries one', async () => {
     const claims = await verifier.verify(await sign({ role: 'anon', sub: SUB }));
     expect(claims.sub).toBeNull();
+    expect(claims.raw.sub).toBeUndefined();
     expect(claims.role).toBe('anon');
   });
 
