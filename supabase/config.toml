@@ -254,6 +254,12 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Local mirror of the live Magic Link template: it must contain {{ .Token }} so the
+# phone app and the website's /delete-account can sign in with a 6-digit code.
+[auth.email.template.magic_link]
+subject = "Your Hangout sign-in code"
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
