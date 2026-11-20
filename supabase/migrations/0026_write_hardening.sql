@@ -135,8 +135,6 @@ $$;
 revoke insert, update on public.friendships from anon, authenticated;
 revoke delete on public.friendships from anon;
 
-alter function public.send_friend_request(text) security definer;
-alter function public.respond_friend_request(uuid, boolean) security definer;
 
 -- ---------------------------------------------------------------------------
 -- messages: banned users can no longer post
@@ -153,13 +151,79 @@ create policy "post if joined"
 revoke update, delete on public.messages from anon, authenticated;
 
 -- ---------------------------------------------------------------------------
+-- reports, app_opens, blocks: only through their RPCs (the app uses the RPCs)
+-- ---------------------------------------------------------------------------
+revoke insert, update, delete on public.reports from anon, authenticated;    -- submit_report validates target_type
+revoke insert, update, delete on public.app_opens from anon, authenticated;  -- record_app_open clamps the count
+revoke insert, update on public.blocks from anon, authenticated;            -- block_user also drops the friendship
+alter function public.submit_report(text, uuid, text) security definer;
+alter function public.record_app_open(integer) security definer;
+alter function public.block_user(uuid) security definer;
+
+-- banned accounts can't make new friend connections either
+create or replace function public.send_friend_request(p_handle text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_target uuid;
+begin
+  if public.is_banned() then raise exception 'Your account is suspended'; end if;
+  select id into v_target from public.profiles where lower(handle) = lower(p_handle);
+  if v_target is null then raise exception 'No one found with that handle'; end if;
+  if v_target = auth.uid() then raise exception 'You can''t add yourself'; end if;
+  if public.is_blocked_with(v_target) then raise exception 'No one found with that handle'; end if;
+  if exists (select 1 from public.friendships
+             where (requester_id = auth.uid() and addressee_id = v_target)
+                or (requester_id = v_target and addressee_id = auth.uid())) then
+    raise exception 'You are already connected or have a pending request';
+  end if;
+  insert into public.friendships (requester_id, addressee_id) values (auth.uid(), v_target);
+end;
+$$;
+
+create or replace function public.respond_friend_request(p_request_id uuid, p_accept boolean)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_accept then
+    if public.is_banned() then raise exception 'Your account is suspended'; end if;
+    update public.friendships set status = 'accepted'
+      where id = p_request_id and addressee_id = auth.uid() and status = 'pending';
+  else
+    delete from public.friendships
+      where id = p_request_id and addressee_id = auth.uid() and status = 'pending';
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- tables clients never write
 -- ---------------------------------------------------------------------------
 revoke insert, update, delete on public.notification_outbox from anon, authenticated;
-revoke update, delete on public.reports from anon, authenticated;
-revoke update, delete on public.app_opens from anon, authenticated;
 revoke update, delete on public.client_errors from anon, authenticated;
-revoke update on public.blocks from anon, authenticated;
+
+-- TRUNCATE ignores RLS. PostgREST can't issue it, but the API runs SQL as
+-- `authenticated`, so one bad query must not be able to wipe a table.
+revoke truncate on all tables in schema public from anon, authenticated;
+alter default privileges for role postgres in schema public revoke truncate on tables from anon, authenticated;
+
+-- Policies whose grants are gone: drop them so a future re-grant can't revive the loose rules.
+drop policy if exists "update own profile" on public.profiles;
+drop policy if exists "insert own events" on public.events;
+drop policy if exists "update own events" on public.events;
+drop policy if exists "join as self" on public.event_attendees;
+drop policy if exists "invite as self" on public.event_invites;
+drop policy if exists "respond as invitee" on public.event_invites;
+drop policy if exists "send as self" on public.friendships;
+drop policy if exists "respond as addressee" on public.friendships;
+drop policy if exists "block as self" on public.blocks;
+drop policy if exists "file as self" on public.reports;
+drop policy if exists "insert own app opens" on public.app_opens;
+
+-- profiles keeps a narrow UPDATE: own row, and the column grant limits it to handle/avatar_url
+drop policy if exists "update own handle or avatar" on public.profiles;
+create policy "update own handle or avatar"
+  on public.profiles for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
 
 -- anon (no user at all) never writes anything
 revoke insert, update, delete on
@@ -186,7 +250,13 @@ revoke all on function public.invite_friend(uuid, uuid) from public, anon;
 revoke all on function public.respond_invite(uuid, boolean) from public, anon;
 revoke all on function public.send_friend_request(text) from public, anon;
 revoke all on function public.respond_friend_request(uuid, boolean) from public, anon;
+revoke all on function public.submit_report(text, uuid, text) from public, anon;
+revoke all on function public.record_app_open(integer) from public, anon;
+revoke all on function public.block_user(uuid) from public, anon;
 revoke all on function public.validate_handle_change() from public, anon, authenticated;
+grant execute on function public.submit_report(text, uuid, text) to authenticated;
+grant execute on function public.record_app_open(integer) to authenticated;
+grant execute on function public.block_user(uuid) to authenticated;
 
 grant execute on function public.create_event(text, text, text, double precision, double precision, boolean,
   timestamptz, timestamptz, text, text, text, text) to authenticated;

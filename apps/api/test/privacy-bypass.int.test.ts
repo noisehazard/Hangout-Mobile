@@ -176,6 +176,42 @@ describe('other writes that must go through the RPCs (local Supabase)', () => {
     await query(user, sql`update public.profiles set avatar_url = 'https://example.test/a.png' where id = auth.uid()`);
   });
 
+  it('no client can TRUNCATE a table (it would ignore RLS)', async () => {
+    const user = await createUser({ verified: true });
+    for (const table of ['events', 'profiles', 'event_attendees', 'messages', 'friendships']) {
+      expect(await pgCode(query(user, sql.raw(`truncate public.${table}`)))).toBe('42501');
+    }
+  });
+
+  it('reports, app opens and blocks can only be written through their RPCs', async () => {
+    const user = await createUser({ verified: true });
+    const other = await createUser({ verified: true });
+    expect(
+      await pgCode(query(user, sql`insert into public.reports (reporter_id, target_type, target_id, reason, resolved)
+                                    values (auth.uid(), 'user', ${other.id}::uuid, 'x', true)`)),
+    ).toBe('42501');
+    expect(await pgCode(query(user, sql`insert into public.app_opens (profile_id, events_in_radius) values (auth.uid(), -5)`))).toBe(
+      '42501',
+    );
+    expect(await pgCode(query(user, sql`insert into public.blocks (blocker_id, blocked_id) values (auth.uid(), ${other.id}::uuid)`))).toBe(
+      '42501',
+    );
+  });
+
+  it('a banned user cannot send or accept friend requests', async () => {
+    const banned = await createUser({ verified: true, banned: true });
+    const other = await createUser({ verified: true });
+    await expect(query(banned, sql`select public.send_friend_request(${other.handle})`)).rejects.toBeInstanceOf(UserError);
+
+    const victim = await createUser({ verified: true });
+    await query(other, sql`select public.send_friend_request(${victim.handle})`);
+    await setBanned(victim, true);
+    const [req] = await query(victim, sql`select id from public.friendships where addressee_id = auth.uid()`);
+    await expect(query(victim, sql`select public.respond_friend_request(${req.id as string}::uuid, true)`)).rejects.toBeInstanceOf(
+      UserError,
+    );
+  });
+
   it('nobody can write the notification outbox', async () => {
     const user = await createUser({ verified: true });
     expect(await pgCode(query(user, sql`delete from public.notification_outbox`))).toBe('42501');
@@ -215,7 +251,21 @@ describe("the phone app's own writes still work after 0026 (local Supabase)", ()
     await query(guest, sql`select public.block_user(${host.id}::uuid)`);
     await query(guest, sql`select public.unblock_user(${host.id}::uuid)`);
 
-    // telemetry, push, profile
+    // declining works too
+    const stranger = await createUser({ verified: true });
+    await query(stranger, sql`select public.send_friend_request(${guest.handle})`);
+    const [fr] = await query(guest, sql`select id from public.friendships where addressee_id = auth.uid() and status = 'pending'`);
+    await query(guest, sql`select public.respond_friend_request(${fr.id as string}::uuid, false)`);
+    await befriend(host, guest);
+    const other = await createEvent(host, { visibility: 'private', precision: 'approximate', ...at });
+    await invite(host, guest, other.id);
+    const [inv2] = await query(guest, sql`select id from public.event_invites where event_id = ${other.id}::uuid`);
+    await query(guest, sql`select public.respond_invite(${inv2.id as string}::uuid, false)`);
+
+    // telemetry, push, profile (handle and avatar are direct updates in the app)
+    await query(guest, sql`insert into public.client_errors (profile_id, tag, message) values (auth.uid(), 'test', 'test-0026')`);
+    await query(guest, sql`update public.profiles set handle = ${`d_${guest.handle.slice(-8)}`} where id = auth.uid()`);
+    await query(guest, sql`update public.profiles set avatar_url = 'https://example.test/a.png' where id = auth.uid()`);
     await query(guest, sql`select public.record_app_open(3)`);
     await query(guest, sql`select public.register_push_token('ExponentPushToken[test-0026]', 'android')`);
     await query(guest, sql`delete from public.push_tokens where token = 'ExponentPushToken[test-0026]'`);
