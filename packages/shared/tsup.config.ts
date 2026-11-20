@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/contact.ts'],
+  entry: ['src/index.ts', 'src/contact.ts', 'src/legal.ts'],
   format: ['cjs', 'esm'],
   dts: true,
   clean: true,

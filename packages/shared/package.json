@@ -19,6 +19,12 @@
       "require": "./dist/contact.js",
       "default": "./dist/contact.js"
     },
+    "./legal": {
+      "types": "./dist/legal.d.ts",
+      "import": "./dist/legal.mjs",
+      "require": "./dist/legal.js",
+      "default": "./dist/legal.js"
+    },
     "./package.json": "./package.json"
   },
   "files": ["dist"],

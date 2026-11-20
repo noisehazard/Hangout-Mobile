@@ -46,6 +46,8 @@ apps/mobile/android/
 # Local env with Supabase keys
 .env
 .env.example
+# Per-app templates hold placeholders only and are meant to be committed.
+!apps/*/.env.example
 Supabase Password.txt
 
 .env.eas
