@@ -41,6 +41,9 @@ export function DeleteAccountFlow() {
     setInfo(null);
     try {
       await action();
+    } catch {
+      // A thrown (not returned) error, e.g. the network dropped mid-request.
+      setError(GENERIC);
     } finally {
       setBusy(false);
     }
@@ -177,6 +180,7 @@ export function DeleteAccountFlow() {
             disabled={busy}
             onClick={() => {
               setError(null);
+              setInfo(null);
               setStep('email');
             }}
           >

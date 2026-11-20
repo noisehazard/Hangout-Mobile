@@ -112,6 +112,16 @@ describe('DeleteAccountFlow', () => {
     expect(screen.queryByText('No verified account uses this email.')).not.toBeInTheDocument();
   });
 
+  it('shows generic copy when sending throws instead of returning an error', async () => {
+    const user = userEvent.setup();
+    auth.signInWithOtp.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /send code/i })).toBeEnabled();
+  });
+
   it('says the code is invalid only for an invalid or expired token', async () => {
     const user = userEvent.setup();
     auth.verifyOtp.mockResolvedValueOnce({ error: { message: 'x', status: 403, code: 'otp_expired' } });
