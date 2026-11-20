@@ -223,6 +223,26 @@ A full pass over the schema, the RLS policies, the edge functions, storage and
 the client. Fixed in code and committed; **none of it is live until migration
 `0024` is applied and the functions are redeployed.**
 
+#### URGENT (found 2026-11-20) — apply `0026_write_hardening.sql` now
+
+- [ ] **Apply `0026_write_hardening.sql` on live as soon as possible**, after the
+      fixed `0024`. Until then, any signed-in phone, including an anonymous guest,
+      can write tables directly with the public anon key and skip every rule:
+      make itself **admin** (`profiles.is_admin`), mark itself verified or lift
+      its ban, join any hangout and get its exact point (`event_attendees`),
+      invite itself into invite-only hangouts (`event_invites`), forge a friendship
+      (`friendships` update), or create hangouts while unverified/banned (`events`).
+      The app keeps working unchanged (pinned by `apps/api/test/privacy-bypass.int.test.ts`).
+- [ ] **After applying, check nobody already used it:**
+      `select id, handle from profiles where is_admin;` must list only you;
+      also look for unexpected `verified = true` on accounts with no email and
+      recent `banned = false` flips.
+- [ ] **Not fixable by a migration — ask Supabase support:** PostGIS's
+      `public.spatial_ref_sys` is owned by `supabase_admin`, has no RLS, and every
+      signed-in client can INSERT/UPDATE/DELETE it. Deleting SRID 4326 would break
+      every location query (denial of service, not a data leak). Only the owner can
+      `revoke insert, update, delete on public.spatial_ref_sys from anon, authenticated;`.
+
 #### Fixed — apply these to land them
 
 - [ ] **Apply `0024_location_privacy_hardening.sql`.** It closes the two holes

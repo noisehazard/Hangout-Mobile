@@ -256,8 +256,10 @@ describe('privacy baseline through asCaller (local Supabase)', () => {
     );
     expect(rows).toEqual([{ id: adminUser.id, is_admin: true, banned: false, verified: true }]);
 
-    // It is no worse: profiles cannot be changed by someone else.
-    await query(reader, sql`update public.profiles set is_admin = false where id = ${adminUser.id}::uuid`);
+    // It is no worse: profiles cannot be changed by someone else (since 0026 the column is not writable at all).
+    expect(await pgCode(query(reader, sql`update public.profiles set is_admin = false where id = ${adminUser.id}::uuid`))).toBe(
+      '42501',
+    );
     const still = await query(adminUser, sql`select is_admin from public.profiles where id = auth.uid()`);
     expect(still).toEqual([{ is_admin: true }]);
   });

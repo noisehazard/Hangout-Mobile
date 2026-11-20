@@ -1,13 +1,16 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { UserError } from '../src/db/pg-errors';
-import { expectFuzzed, getEvent, query, TRUE_POINT } from './helpers/privacy';
+import { expectFuzzed, getEvent, pgCode, query, TRUE_POINT } from './helpers/privacy';
 import {
+  befriend,
   closeSeed,
   createEvent,
   createUser,
   deleteSeededUsers,
+  invite,
   join,
+  setBanned,
   type SeededUser,
 } from './helpers/seed';
 
@@ -88,5 +91,138 @@ describe('direct table writes cannot bypass the privacy rules (local Supabase)',
 
     expect(await getEvent(attacker, friendsOnly.id)).toEqual([]);
     expectFuzzed((await getEvent(attacker, approx.id))[0]);
+  });
+});
+
+/*
+ * Found while fixing the four above (migration 0026): more writes that skipped the RPCs' rules.
+ */
+describe('other writes that must go through the RPCs (local Supabase)', () => {
+  const directEventInsert = (u: SeededUser) =>
+    query(
+      u,
+      sql`insert into public.events (host_id, title, location, ends_at)
+          values (auth.uid(), 'direct', ST_SetSRID(ST_MakePoint(${at.lng}, ${at.lat}), 4326)::geography, now() + interval '1 hour')`,
+    );
+
+  it('an unverified or banned user cannot create a hangout by inserting into events', async () => {
+    const guest = await createUser({ verified: false });
+    const banned = await createUser({ verified: true, banned: true });
+    expect(await pgCode(directEventInsert(guest))).toBe('42501');
+    expect(await pgCode(directEventInsert(banned))).toBe('42501');
+  });
+
+  it('a host cannot edit their hangout directly, only through update_event', async () => {
+    const host = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'public', precision: 'approximate', ...at });
+    expect(await pgCode(query(host, sql`update public.events set title = 'x' where id = ${event.id}::uuid`))).toBe('42501');
+  });
+
+  it('update_event only changes the caller’s own hangout', async () => {
+    const host = await createUser({ verified: true });
+    const other = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'public', precision: 'approximate', ...at });
+    await query(
+      other,
+      sql`select public.update_event(${event.id}::uuid, 'hijacked', '', null, ${at.lat}::float8, ${at.lng}::float8, true,
+            now(), now() + interval '1 hour', null, null, 'approx', 'public')`,
+    );
+    const [row] = await getEvent(host, event.id);
+    expect(row.title).not.toBe('hijacked');
+  });
+
+  it('a friend who cannot see an invite-only hangout cannot invite you into it', async () => {
+    const host = await createUser({ verified: true });
+    const accomplice = await createUser({ verified: true });
+    const attacker = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'private', precision: 'approximate', ...at });
+    await befriend(accomplice, attacker);
+
+    await expect(
+      query(accomplice, sql`select public.invite_friend(${event.id}::uuid, ${attacker.id}::uuid)`),
+    ).rejects.toBeInstanceOf(UserError);
+    expect(await getEvent(attacker, event.id)).toEqual([]);
+  });
+
+  it('invited guests can still invite their own friends (what the app offers)', async () => {
+    const host = await createUser({ verified: true });
+    const guest = await createUser({ verified: true });
+    const friend = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'private', precision: 'approximate', ...at });
+    await befriend(host, guest);
+    await befriend(guest, friend);
+    await invite(host, guest, event.id);
+    await invite(guest, friend, event.id);
+    expect((await getEvent(friend, event.id)).length).toBe(1);
+  });
+
+  it('a banned attendee cannot post messages', async () => {
+    const host = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'public', precision: 'approximate', ...at });
+    const user = await createUser({ verified: true });
+    await join(user, event.id);
+    await setBanned(user, true);
+    expect(
+      await pgCode(query(user, sql`insert into public.messages (event_id, profile_id, body) values (${event.id}::uuid, auth.uid(), 'hi')`)),
+    ).toBe('42501');
+  });
+
+  it('a direct handle change still has to match the handle rules', async () => {
+    const user = await createUser({ verified: false });
+    await expect(query(user, sql`update public.profiles set handle = 'no spaces!' where id = auth.uid()`)).rejects.toBeInstanceOf(
+      UserError,
+    );
+    await query(user, sql`update public.profiles set handle = ${`ok_${user.handle.slice(-6)}`} where id = auth.uid()`);
+    await query(user, sql`update public.profiles set avatar_url = 'https://example.test/a.png' where id = auth.uid()`);
+  });
+
+  it('nobody can write the notification outbox', async () => {
+    const user = await createUser({ verified: true });
+    expect(await pgCode(query(user, sql`delete from public.notification_outbox`))).toBe('42501');
+  });
+});
+
+describe("the phone app's own writes still work after 0026 (local Supabase)", () => {
+  it('every direct write and write RPC the app uses succeeds for a normal user', async () => {
+    const host = await createUser({ verified: true });
+    const guest = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'public', precision: 'approximate', ...at });
+
+    // events: host edits, shares, unshares, repeats
+    await query(
+      host,
+      sql`select public.update_event(${event.id}::uuid, 'renamed', '', null, ${at.lat}::float8, ${at.lng}::float8, true,
+            now(), now() + interval '2 hours', null, null, 'approx', 'public')`,
+    );
+    expect((await getEvent(host, event.id))[0].title).toBe('renamed');
+    const [{ token }] = await query(host, sql`select public.enable_event_link(${event.id}::uuid) as token`);
+    await query(guest, sql`select public.join_event_by_link(${event.id}::uuid, ${token as string}::uuid)`);
+    await query(host, sql`select public.disable_event_link(${event.id}::uuid)`);
+    const [{ copy }] = await query(host, sql`select public.duplicate_event(${event.id}::uuid, now() + interval '1 day') as copy`);
+
+    // attendance + chat (messages are a direct insert in the app)
+    await query(guest, sql`insert into public.messages (event_id, profile_id, body) values (${event.id}::uuid, auth.uid(), 'hi')`);
+    await query(guest, sql`select public.leave_event(${event.id}::uuid)`);
+    await join(guest, event.id);
+
+    // friends, invites, blocks, reports
+    await befriend(guest, host);
+    await invite(host, guest, copy as string);
+    const [inv] = await query(guest, sql`select id from public.event_invites where invitee_id = auth.uid()`);
+    await query(guest, sql`select public.respond_invite(${inv.id as string}::uuid, true)`);
+    await query(guest, sql`select public.remove_friend(${host.id}::uuid)`);
+    await query(guest, sql`select public.submit_report('event', ${event.id}::uuid, 'test')`);
+    await query(guest, sql`select public.block_user(${host.id}::uuid)`);
+    await query(guest, sql`select public.unblock_user(${host.id}::uuid)`);
+
+    // telemetry, push, profile
+    await query(guest, sql`select public.record_app_open(3)`);
+    await query(guest, sql`select public.register_push_token('ExponentPushToken[test-0026]', 'android')`);
+    await query(guest, sql`delete from public.push_tokens where token = 'ExponentPushToken[test-0026]'`);
+    await query(guest, sql`select public.set_handle(${`h_${guest.handle.slice(-8)}`})`);
+
+    // host deletes their hangout directly
+    await query(host, sql`delete from public.events where id = ${copy as string}::uuid`);
+    expect(await getEvent(host, copy as string)).toEqual([]);
   });
 });

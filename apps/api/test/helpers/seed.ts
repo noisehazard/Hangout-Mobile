@@ -198,6 +198,11 @@ export async function invite(host: SeededUser, invitee: SeededUser, eventId: str
   );
 }
 
+/** Sets the ban flag directly (as the superuser), e.g. to ban someone after they joined. */
+export async function setBanned(user: SeededUser, banned: boolean): Promise<void> {
+  await su().query('update public.profiles set banned = $2 where id = $1', [user.id, banned]);
+}
+
 /** Deletes every user this module created (profiles, events, etc. cascade). */
 export async function deleteSeededUsers(): Promise<void> {
   if (created.size === 0) return;
