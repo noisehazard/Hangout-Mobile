@@ -1,0 +1,17 @@
+/* Copied from apps/mobile/src/theme.ts so the site reads as the same product. */
+:root {
+  --color-accent: #ff385c;
+  --color-accent-soft: #ffe9ee;
+  --color-text: #111111;
+  --color-text-muted: #60646c;
+  --color-border: #e6e6ea;
+  --color-bg: #ffffff;
+  --color-bg-element: #f4f4f6;
+  --color-success: #0a7d2c;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+}

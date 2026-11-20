@@ -141,8 +141,14 @@ create accounts must offer both in-app deletion - we have it,
 `delete_my_account` - *and* a **web page where deletion can be requested
 without installing the app**. That URL is declared in the Data safety form.
 
-Both need the website that does not exist yet (see the "no domain registered"
-note). Two static pages on a registered domain unblock both. This is now the
+**Code status (`apps/web`):** the privacy page (`/privacy`) and the deletion
+page (`/delete-account`) are built and verified locally; both URLs are now
+blocked only on hosting and a domain (Plan 7). For web deletion to work, the
+live Supabase **Magic Link** email template must contain `{{ .Token }}`,
+otherwise the email carries only a link and no code to type (the default
+template, and the local one, have no code).
+
+Both need the website to be hosted (see the "no domain registered" note). Two static pages on a registered domain unblock both. This is now the
 longest pole in the launch.
 
 Then, all inside Play Console -> App content:

@@ -97,6 +97,12 @@ Four bottom tabs: **Discover**, **Create**, **Friends**, **You**.
 - **Rate limits** — `check_rate_limit` caps event creation at 10/hour and joins at 40/hour per account, raising a user-facing message. Helpers exist for messages, friend requests and reports.
 - **Diagnostics** — handled and unhandled client errors are logged to `client_errors` (account id, device model, OS version, error detail), readable only by admins and auto-deleted after 30 days. The `error-alert` Edge Function pushes crashes to Telegram immediately and a daily digest of everything else. Disclosed in the in-app privacy policy.
 
+## Web (`apps/web`)
+
+- **Public pages** — Next.js (App Router) site with a landing page, `/privacy` and `/terms` (server-rendered static pages built from the same `LEGAL` copy the app uses, no session or cookie), and `/delete-account`.
+- **Web account deletion** — `/delete-account` explains in-app deletion, then lets a user with a verified email sign in by emailed code (`signInWithOtp` with `shouldCreateUser: false`, then `verifyOtp`), confirm, and call `DELETE /v1/me`. Anonymous accounts can only be deleted in the app. Requires the Supabase Magic Link email template to contain `{{ .Token }}`.
+- **App shell** — `/app` is a placeholder ("Map coming soon") wrapped in `AppSession`, which signs the visitor in anonymously once. Public pages never mount it.
+
 ## Not yet implemented (roadmap)
 
 - **Google sign-in release keys** — each signing key needs its own Android OAuth client in Google Cloud (debug + EAS release are different). Google config changes take minutes to propagate.
