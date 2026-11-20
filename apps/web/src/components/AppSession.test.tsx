@@ -40,4 +40,28 @@ describe('AppSession', () => {
     expect(await screen.findByText('inside')).toBeInTheDocument();
     expect(auth.signInAnonymously).not.toHaveBeenCalled();
   });
+
+  it('shows an error instead of the children when anonymous sign-in fails', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: null } });
+    auth.signInAnonymously.mockResolvedValue({ data: { session: null }, error: { message: 'disabled' } });
+    render(
+      <AppSession>
+        <p>inside</p>
+      </AppSession>,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not start a session/i);
+    expect(screen.queryByText('inside')).not.toBeInTheDocument();
+  });
+
+  it('shows an error when the session lookup throws', async () => {
+    auth.getSession.mockRejectedValue(new Error('network'));
+    render(
+      <AppSession>
+        <p>inside</p>
+      </AppSession>,
+    );
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
 });

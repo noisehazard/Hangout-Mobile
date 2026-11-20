@@ -18,12 +18,12 @@ body {
 h1 { font-size: 1.75rem; font-weight: 700; margin: 0 0 var(--space-md); }
 h2 { font-size: 1.125rem; font-weight: 600; margin: var(--space-lg) 0 var(--space-sm); }
 p { margin: 0 0 var(--space-md); overflow-wrap: anywhere; }
-a { color: var(--color-accent); }
+a { color: var(--color-accent-strong); }
 .muted { color: var(--color-text-muted); }
 
 .btn {
   display: inline-block;
-  background: var(--color-accent);
+  background: var(--color-accent-strong);
   color: #fff;
   border: 0;
   border-radius: 12px;
@@ -45,6 +45,9 @@ a { color: var(--color-accent); }
   border: 1px solid var(--color-border);
   border-radius: 12px;
 }
-.error { color: var(--color-accent); }
+.error { color: var(--color-accent-strong); }
+.links { display: flex; gap: var(--space-md); flex-wrap: wrap; margin: var(--space-md) 0 0; }
+.link { background: none; border: 0; padding: 0; font: inherit; color: var(--color-accent-strong); text-decoration: underline; cursor: pointer; }
+.link:disabled { opacity: 0.5; cursor: default; }
 .site-footer { border-top: 1px solid var(--color-border); font-size: 0.875rem; }
 .site-footer nav { display: flex; gap: var(--space-md); flex-wrap: wrap; }

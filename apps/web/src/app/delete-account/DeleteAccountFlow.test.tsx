@@ -41,7 +41,7 @@ describe('DeleteAccountFlow', () => {
   it('does not create an account for unknown email', async () => {
     const user = userEvent.setup();
     auth.signInWithOtp.mockResolvedValue({
-      error: { message: 'Signups not allowed for otp', status: 422 },
+      error: { message: 'Signups not allowed for otp', status: 422, code: 'otp_disabled' },
     });
     render(<DeleteAccountFlow />);
     await sendCode(user, 'nobody@example.com');
@@ -91,5 +91,86 @@ describe('DeleteAccountFlow', () => {
 
     expect(await screen.findByText('Please try again in a minute.')).toBeInTheDocument();
     expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('shows the rate-limit copy on 429', async () => {
+    const user = userEvent.setup();
+    auth.signInWithOtp.mockResolvedValue({ error: { message: 'rate limit', status: 429, code: 'over_email_send_rate_limit' } });
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+
+    expect(await screen.findByText(/too many attempts/i)).toBeInTheDocument();
+  });
+
+  it('shows generic copy, not "no account", for a transient send error', async () => {
+    const user = userEvent.setup();
+    auth.signInWithOtp.mockResolvedValue({ error: { message: 'fetch failed', status: 0, code: undefined } });
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
+    expect(screen.queryByText('No verified account uses this email.')).not.toBeInTheDocument();
+  });
+
+  it('says the code is invalid only for an invalid or expired token', async () => {
+    const user = userEvent.setup();
+    auth.verifyOtp.mockResolvedValueOnce({ error: { message: 'x', status: 403, code: 'otp_expired' } });
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+    await enterCode(user);
+    expect(await screen.findByText('That code is not valid or has expired.')).toBeInTheDocument();
+  });
+
+  it('shows generic copy for a transient verify error', async () => {
+    const user = userEvent.setup();
+    auth.verifyOtp.mockResolvedValueOnce({ error: { message: 'boom', status: 500, code: 'unexpected_failure' } });
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+    await enterCode(user);
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
+    expect(screen.queryByText(/not valid or has expired/i)).not.toBeInTheDocument();
+  });
+
+  it('shows generic copy when delete fails with a non-user error', async () => {
+    const user = userEvent.setup();
+    deleteMe.mockRejectedValue(new ApiError('internal', 'Request failed (500).', 500));
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+    await enterCode(user);
+    await user.click(await screen.findByRole('button', { name: /permanently delete/i }));
+
+    expect(await screen.findByText(/something went wrong/i)).toBeInTheDocument();
+    expect(screen.queryByText('Request failed (500).')).not.toBeInTheDocument();
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('can send a new code', async () => {
+    const user = userEvent.setup();
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+    await user.click(screen.getByRole('button', { name: /send a new code/i }));
+
+    expect(await screen.findByText('We sent a new code.')).toBeInTheDocument();
+    expect(auth.signInWithOtp).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the rate-limit copy when resending is throttled', async () => {
+    const user = userEvent.setup();
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+    auth.signInWithOtp.mockResolvedValue({ error: { message: 'rate limit', status: 429, code: 'over_email_send_rate_limit' } });
+    await user.click(screen.getByRole('button', { name: /send a new code/i }));
+
+    expect(await screen.findByText(/too many attempts/i)).toBeInTheDocument();
+  });
+
+  it('goes back to the email step with a different email', async () => {
+    const user = userEvent.setup();
+    render(<DeleteAccountFlow />);
+    await sendCode(user);
+    await user.click(screen.getByRole('button', { name: /use a different email/i }));
+
+    expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/code/i)).not.toBeInTheDocument();
   });
 });

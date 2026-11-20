@@ -8,16 +8,37 @@ import { getBrowserSupabase } from '@/lib/supabase/browser';
 
 type Step = 'explain' | 'email' | 'code' | 'confirm' | 'deleted';
 
+type AuthFailure = { status?: number; code?: string };
+
+const GENERIC = `Something went wrong. Please try again, or contact ${SUPPORT_EMAIL}.`;
+const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
+
+function sendFailureMessage(err: AuthFailure): string {
+  if (err.status === 429 || err.code?.startsWith('over_')) return TOO_MANY;
+  if (err.code === 'otp_disabled' || err.code === 'user_not_found' || err.code === 'signup_disabled') {
+    return 'No verified account uses this email.';
+  }
+  return GENERIC;
+}
+
+function verifyFailureMessage(err: AuthFailure): string {
+  if (err.status === 429 || err.code?.startsWith('over_')) return TOO_MANY;
+  if (err.code === 'otp_expired' || err.code === 'invalid_credentials') return 'That code is not valid or has expired.';
+  return GENERIC;
+}
+
 export function DeleteAccountFlow() {
   const [step, setStep] = useState<Step>('explain');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError(null);
+    setInfo(null);
     try {
       await action();
     } finally {
@@ -25,23 +46,25 @@ export function DeleteAccountFlow() {
     }
   }
 
-  function sendCode(e: FormEvent) {
-    e.preventDefault();
+  function requestCode(next: Step, resent = false) {
     return run(async () => {
       const { error: err } = await getBrowserSupabase().auth.signInWithOtp({
         email: email.trim(),
         options: { shouldCreateUser: false },
       });
       if (err) {
-        setError(
-          err.status === 429
-            ? 'Too many attempts. Please wait a minute and try again.'
-            : 'No verified account uses this email.',
-        );
+        setError(sendFailureMessage(err));
         return;
       }
-      setStep('code');
+      setCode('');
+      setStep(next);
+      if (resent) setInfo('We sent a new code.');
     });
+  }
+
+  function sendCode(e: FormEvent) {
+    e.preventDefault();
+    return requestCode('code');
   }
 
   function verify(e: FormEvent) {
@@ -53,7 +76,7 @@ export function DeleteAccountFlow() {
         type: 'email',
       });
       if (err) {
-        setError('That code is not valid or has expired.');
+        setError(verifyFailureMessage(err));
         return;
       }
       setStep('confirm');
@@ -68,7 +91,7 @@ export function DeleteAccountFlow() {
         setError(
           err instanceof ApiError && err.code === 'user_error'
             ? err.message
-            : `Something went wrong. Please try again, or contact ${SUPPORT_EMAIL}.`,
+            : GENERIC,
         );
         return;
       }
@@ -139,10 +162,27 @@ export function DeleteAccountFlow() {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
+        {info && <p role="status">{info}</p>}
         {errorLine}
         <button className="btn" type="submit" disabled={busy}>
           Verify
         </button>
+        <p className="links">
+          <button type="button" className="link" disabled={busy} onClick={() => requestCode('code', true)}>
+            Send a new code
+          </button>
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              setStep('email');
+            }}
+          >
+            Use a different email
+          </button>
+        </p>
       </form>
     );
   }
