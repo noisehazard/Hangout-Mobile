@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool } from 'pg';
 import type { Claims } from '../auth/jwt-verifier';
-import { mapPgError } from './pg-errors';
+import { mapPgError, pgErrorCode } from './pg-errors';
 
 export const DB_POOL = Symbol('DB_POOL');
 
@@ -26,9 +26,27 @@ function setRoleStatement(role: unknown): string {
 
 const logger = new Logger('DbService');
 
+/** SQLSTATE in_failed_sql_transaction: a statement failed earlier and the transaction is dead. */
+const IN_FAILED_SQL_TRANSACTION = '25P02';
+
 /** While checked out, pg-pool removes its own error listener, so a dropped connection would crash Node. */
 function onClientError(err: Error): void {
   logger.error(`Database client error during a request: ${err.message}`);
+}
+
+/**
+ * If `fn` caught a database error and resolved anyway, the transaction is aborted and COMMIT
+ * would silently roll it back while we report success. One cheap statement tells us.
+ */
+async function assertNotAborted(tx: CallerTx): Promise<void> {
+  try {
+    await tx.execute(sql`select 1`);
+  } catch (error) {
+    if (pgErrorCode(error) === IN_FAILED_SQL_TRANSACTION) {
+      throw new Error('transaction aborted: a database error was swallowed', { cause: error });
+    }
+    throw error;
+  }
 }
 
 @Injectable()
@@ -38,7 +56,8 @@ export class DbService implements OnModuleDestroy {
   /**
    * Runs `fn` in one transaction impersonating the caller: the role and the JWT claims that
    * `auth.uid()` / `auth.role()` read are set transaction-locally, so COMMIT or ROLLBACK
-   * discards them before the connection goes back to the pool.
+   * discards them before the connection goes back to the pool. If `fn` resolves after a
+   * database error it swallowed, this rejects instead of reporting a commit that never happened.
    */
   async asCaller<T>(claims: Claims, fn: (tx: CallerTx) => Promise<T>): Promise<T> {
     const setRole = setRoleStatement(claims.role);
@@ -55,7 +74,9 @@ export class DbService implements OnModuleDestroy {
                        set_config('request.jwt.claim.sub', ${claims.sub ?? ''}, true),
                        set_config('request.jwt.claim.role', ${claims.role}, true)`,
           );
-          return await fn(tx);
+          const value = await fn(tx);
+          await assertNotAborted(tx);
+          return value;
         } catch (error) {
           fnError = { error };
           throw error;

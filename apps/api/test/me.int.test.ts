@@ -94,7 +94,7 @@ describe('/v1/me (local Supabase)', () => {
 
   it('GET and DELETE /v1/me with an anon-key token (no sub) are 401', async () => {
     const token = await anonKeyToken();
-    // The guard accepts this token by design (role anon); the route itself must refuse it.
+    // The token verifies (role anon), but /v1/me does not opt in with @AllowAnon, so the guard refuses it.
     const get = await request(hsApp.getHttpServer()).get('/v1/me').set('Authorization', `Bearer ${token}`);
     expect(get.status).toBe(401);
     expect(get.body.error.code).toBe('unauthorized');

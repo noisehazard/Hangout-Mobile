@@ -203,8 +203,12 @@ revoke update, delete on public.client_errors from anon, authenticated;
 
 -- TRUNCATE ignores RLS. PostgREST can't issue it, but the API runs SQL as
 -- `authenticated`, so one bad query must not be able to wipe a table.
-revoke truncate on all tables in schema public from anon, authenticated;
-alter default privileges for role postgres in schema public revoke truncate on tables from anon, authenticated;
+-- TRIGGER (create triggers on someone else's table) and REFERENCES (point a
+-- foreign key at it, which blocks deletes and probes for values) aren't needed
+-- by any client either.
+revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
+alter default privileges for role postgres in schema public
+  revoke truncate, references, trigger on tables from anon, authenticated;
 
 -- Policies whose grants are gone: drop them so a future re-grant can't revive the loose rules.
 drop policy if exists "update own profile" on public.profiles;

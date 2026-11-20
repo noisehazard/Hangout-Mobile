@@ -72,6 +72,39 @@ describe('DbService.asCaller (local Supabase)', () => {
     ).rejects.toThrow(/^Verify your email first\.$/);
   });
 
+  it('rejects when fn swallows a database error, and the connection stays usable', async () => {
+    const run = singleDb.asCaller(userClaims(USER_A), async (tx) => {
+      try {
+        await tx.execute(sql`select 1 / 0`);
+      } catch {
+        // swallowed: the transaction is now aborted
+      }
+      return 'looks fine';
+    });
+    await expect(run).rejects.toThrow(/^transaction aborted: a database error was swallowed$/);
+    const caught = await run.catch((e: unknown) => e);
+    expect(toEnvelope(caught).status).toBe(500);
+
+    // Rolled back cleanly, so the one pooled connection is reused, not destroyed.
+    expect(singlePool.totalCount).toBe(1);
+    const row = await singleDb.asCaller(userClaims(USER_B), async (tx) =>
+      firstRow(await tx.execute(sql`select auth.uid() as uid`)),
+    );
+    expect(row.uid).toBe(USER_B);
+  });
+
+  it('a database error recovered through a savepoint still commits', async () => {
+    const value = await db.asCaller(userClaims(USER_A), async (tx) => {
+      await tx
+        .transaction(async (sp) => {
+          await sp.execute(sql`select 1 / 0`);
+        })
+        .catch(() => undefined);
+      return firstRow(await tx.execute(sql`select 42 as n`)).n;
+    });
+    expect(value).toBe(42);
+  });
+
   it('does not leak role or claims after a failed request', async () => {
     // Straight on the (single-connection) pool, outside asCaller: must be the bare API login.
     const expectCleanConnection = async () => {

@@ -1,23 +1,25 @@
 import { SignJWT, generateKeyPair, exportJWK, createLocalJWKSet } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { JwtVerifier } from './jwt-verifier';
+import { InvalidTokenError, JwtVerifier } from './jwt-verifier';
 
 const SECRET = 'test-secret-test-secret-test-secret-123';
 const key = new TextEncoder().encode(SECRET);
 const SUB = '11111111-1111-4111-8111-111111111111';
+const SUPABASE_URL = 'http://127.0.0.1:54321';
+const ISS = `${SUPABASE_URL}/auth/v1`;
 
 function sign(
   claims: Record<string, unknown>,
   opts: { exp?: string | number; secret?: Uint8Array } = {},
 ) {
-  return new SignJWT(claims)
+  return new SignJWT({ iss: ISS, ...claims })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(opts.exp ?? '1h')
     .sign(opts.secret ?? key);
 }
 
-const verifier = new JwtVerifier({ secret: SECRET, supabaseUrl: 'http://127.0.0.1:54321' });
+const verifier = new JwtVerifier({ secret: SECRET, supabaseUrl: SUPABASE_URL });
 
 describe('JwtVerifier (HS256)', () => {
   it('accepts a valid authenticated token and returns sub', async () => {
@@ -50,7 +52,7 @@ describe('JwtVerifier (HS256)', () => {
   });
 
   it('rejects a token without exp', async () => {
-    const token = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB })
+    const token = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB, iss: ISS })
       .setProtectedHeader({ alg: 'HS256' })
       .sign(key);
     await expect(verifier.verify(token)).rejects.toThrow();
@@ -85,6 +87,31 @@ describe('JwtVerifier (HS256)', () => {
     await expect(verifier.verify(token)).rejects.toThrow();
   });
 
+  it('rejects an authenticated token from another issuer', async () => {
+    for (const iss of ['http://evil.test/auth/v1', `${SUPABASE_URL}/auth/v2`, 'supabase', undefined]) {
+      const token = await sign({ aud: 'authenticated', role: 'authenticated', sub: SUB, iss });
+      await expect(verifier.verify(token), String(iss)).rejects.toBeInstanceOf(InvalidTokenError);
+    }
+  });
+
+  it('accepts the issuer when SUPABASE_URL has a trailing slash', async () => {
+    const v = new JwtVerifier({ secret: SECRET, supabaseUrl: `${SUPABASE_URL}/` });
+    const token = await sign({ aud: 'authenticated', role: 'authenticated', sub: SUB });
+    expect((await v.verify(token)).sub).toBe(SUB);
+  });
+
+  it('accepts an anon API key, whose iss is not the Auth server', async () => {
+    for (const iss of ['supabase', 'supabase-demo']) {
+      expect((await verifier.verify(await sign({ role: 'anon', iss }))).role).toBe('anon');
+    }
+  });
+
+  it('never returns a sub for an anon token, even if it carries one', async () => {
+    const claims = await verifier.verify(await sign({ role: 'anon', sub: SUB }));
+    expect(claims.sub).toBeNull();
+    expect(claims.role).toBe('anon');
+  });
+
   it('rejects authenticated token without sub', async () => {
     const token = await sign({ aud: 'authenticated', role: 'authenticated' });
     await expect(verifier.verify(token)).rejects.toThrow();
@@ -96,7 +123,7 @@ describe('JwtVerifier (JWKS, no secret)', () => {
     const { publicKey, privateKey } = await generateKeyPair('ES256');
     const jwk = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' };
     const v = new JwtVerifier({
-      supabaseUrl: 'http://127.0.0.1:54321',
+      supabaseUrl: SUPABASE_URL,
       jwks: createLocalJWKSet({ keys: [jwk] }),
     });
     return { v, privateKey };
@@ -104,7 +131,7 @@ describe('JwtVerifier (JWKS, no secret)', () => {
 
   it('accepts an ES256 token signed by a key in the JWKS', async () => {
     const { v, privateKey } = await setup();
-    const token = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB })
+    const token = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB, iss: ISS })
       .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
       .setExpirationTime('1h')
       .sign(privateKey);
@@ -114,7 +141,7 @@ describe('JwtVerifier (JWKS, no secret)', () => {
   it('rejects an ES256 token signed by an unknown key', async () => {
     const { v } = await setup();
     const other = await generateKeyPair('ES256');
-    const token = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB })
+    const token = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB, iss: ISS })
       .setProtectedHeader({ alg: 'ES256', kid: 'k1' })
       .setExpirationTime('1h')
       .sign(other.privateKey);

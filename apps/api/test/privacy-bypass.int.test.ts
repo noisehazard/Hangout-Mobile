@@ -183,6 +183,32 @@ describe('other writes that must go through the RPCs (local Supabase)', () => {
     }
   });
 
+  it('no client role holds TRUNCATE, TRIGGER or REFERENCES on any app table', async () => {
+    const user = await createUser({ verified: true });
+    // PostGIS's own objects are owned by supabase_admin and can't be changed from a migration
+    // (see the spatial_ref_sys note in 0026 and LAUNCH-CHECKLIST.md).
+    const rows = await query(
+      user,
+      sql`select c.relname as table, r.role, p.priv
+            from pg_class c
+            cross join unnest(array['anon', 'authenticated']) as r(role)
+            cross join unnest(array['TRUNCATE', 'TRIGGER', 'REFERENCES']) as p(priv)
+           where c.relnamespace = 'public'::regnamespace
+             and c.relkind in ('r', 'p', 'v', 'm', 'f')
+             and c.relname not in ('spatial_ref_sys', 'geography_columns', 'geometry_columns')
+             and has_table_privilege(r.role, c.oid, p.priv)`,
+    );
+    expect(rows).toEqual([]);
+    const checked = await query(
+      user,
+      sql`select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`,
+    );
+    expect(checked[0].n).toBeGreaterThan(5);
+    expect(await pgCode(query(user, sql`create trigger t before insert on public.messages for each row execute function suppress_redundant_updates_trigger()`))).toBe(
+      '42501',
+    );
+  });
+
   it('reports, app opens and blocks can only be written through their RPCs', async () => {
     const user = await createUser({ verified: true });
     const other = await createUser({ verified: true });

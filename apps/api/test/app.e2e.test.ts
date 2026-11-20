@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ApiErrorBody } from '@hangout/shared';
 import { AppModule } from '../src/app.module';
+import { AllowAnon } from '../src/auth/allow-anon.decorator';
 import { CurrentClaims } from '../src/auth/claims.decorator';
 import type { Claims } from '../src/auth/jwt-verifier';
 import { Public } from '../src/auth/public.decorator';
@@ -39,6 +40,12 @@ class TestController {
     throw new Error('boom secret detail');
   }
 
+  @AllowAnon()
+  @Get('allow-anon')
+  allowAnonRoute(@CurrentClaims() claims: Claims) {
+    return { role: claims.role, sub: claims.sub };
+  }
+
   @Public()
   @Get('public')
   publicRoute(@CurrentClaims() claims: Claims) {
@@ -64,8 +71,10 @@ afterAll(async () => {
   await app.close();
 });
 
+const ISS = 'http://127.0.0.1:54321/auth/v1';
+
 function token(claims: Record<string, unknown>) {
-  return new SignJWT(claims)
+  return new SignJWT({ iss: ISS, ...claims })
     .setProtectedHeader({ alg: 'HS256' })
     .setExpirationTime('1h')
     .sign(new TextEncoder().encode(SECRET));
@@ -109,6 +118,23 @@ describe('app', () => {
     expect(res.body).toEqual({ sub: SUB });
   });
 
+  it('protected route returns 401 for an anon-key token (no user)', async () => {
+    const t = await token({ role: 'anon', iss: 'supabase' });
+    const res = await request(app.getHttpServer()).get('/test/protected').set('Authorization', `Bearer ${t}`);
+    expect(res.status).toBe(401);
+    expectEnvelope(res.body, 'unauthorized');
+  });
+
+  it('@AllowAnon route accepts an anon-key token but still needs a token', async () => {
+    const t = await token({ role: 'anon', iss: 'supabase' });
+    const ok = await request(app.getHttpServer()).get('/test/allow-anon').set('Authorization', `Bearer ${t}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ role: 'anon', sub: null });
+    const none = await request(app.getHttpServer()).get('/test/allow-anon');
+    expect(none.status).toBe(401);
+    expectEnvelope(none.body, 'unauthorized');
+  });
+
   it('public route gives anon claims without a token, but 401 for a bad token', async () => {
     const ok = await request(app.getHttpServer()).get('/test/public');
     expect(ok.status).toBe(200);
@@ -136,7 +162,7 @@ describe('app', () => {
   });
 
   it('rejects an expired token with a 401 envelope', async () => {
-    const t = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB })
+    const t = await new SignJWT({ aud: 'authenticated', role: 'authenticated', sub: SUB, iss: ISS })
       .setProtectedHeader({ alg: 'HS256' })
       .setExpirationTime(Math.floor(Date.now() / 1000) - 3600)
       .sign(new TextEncoder().encode(SECRET));

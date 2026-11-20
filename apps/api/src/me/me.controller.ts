@@ -4,7 +4,7 @@ import { CurrentClaims } from '../auth/claims.decorator';
 import type { Claims } from '../auth/jwt-verifier';
 import { MeService } from './me.service';
 
-/** An anon-key token passes the guard (role anon, no sub); these routes need a signed-in user. */
+/** The guard already rejects tokens without a user here; this keeps the type narrowing honest. */
 function requireUser(claims: Claims): Claims {
   if (claims.sub == null) throw new UnauthorizedException('Sign in first');
   return claims;

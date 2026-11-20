@@ -25,10 +25,13 @@ export class InvalidTokenError extends Error {
 export class JwtVerifier {
   private readonly secretKey?: Uint8Array;
   private jwks?: JWTVerifyGetKey;
+  /** What Supabase Auth puts in `iss` of every session token it issues. */
+  private readonly issuer: string;
 
   constructor(private readonly options: JwtVerifierOptions) {
     if (options.secret) this.secretKey = new TextEncoder().encode(options.secret);
     this.jwks = options.jwks;
+    this.issuer = `${options.supabaseUrl.replace(/\/+$/, '')}/auth/v1`;
   }
 
   async verify(token: string): Promise<Claims> {
@@ -42,6 +45,10 @@ export class JwtVerifier {
       throw new InvalidTokenError('Unsupported role');
     }
     if (role === 'authenticated') {
+      // Only Auth-issued sessions carry an identity, so only they must come from this project's
+      // Auth server. The anon API key is signed with the same key but has its own `iss`
+      // ("supabase", or "supabase-demo" locally) and no identity: its sub is discarded below.
+      if (payload.iss !== this.issuer) throw new InvalidTokenError('Unexpected issuer');
       const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
       if (!aud.includes('authenticated')) throw new InvalidTokenError('Unexpected audience');
       if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
@@ -49,7 +56,8 @@ export class JwtVerifier {
       }
     }
     return {
-      sub: typeof payload.sub === 'string' && payload.sub ? payload.sub : null,
+      // An anon token never identifies anyone, even if it carries a sub.
+      sub: role === 'authenticated' ? (payload.sub as string) : null,
       role,
       isAnonymous: payload.is_anonymous === true,
       raw: payload as Record<string, unknown>,

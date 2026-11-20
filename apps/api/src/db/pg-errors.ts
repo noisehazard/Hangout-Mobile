@@ -21,6 +21,11 @@ function findPgError(e: unknown): PgLike | undefined {
   return undefined;
 }
 
+/** The SQLSTATE of the underlying pg error, if there is one. */
+export function pgErrorCode(e: unknown): string | undefined {
+  return findPgError(e)?.code as string | undefined;
+}
+
 /** Turns a P0001 into `UserError`; leaves every other error untouched. */
 export function mapPgError(e: unknown): unknown {
   const pg = findPgError(e);
