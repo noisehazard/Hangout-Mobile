@@ -48,7 +48,7 @@ jobs:
       # (0003/0012 add storage policies), Mailpit and the gateway. Every migration
       # (incl. 0025_api_role) is applied on start; the test global setup sets the
       # local hangout_api password itself.
-      - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,realtime
+      - run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
       - run: npm run test:int -w @hangout/api
       - if: always()
         run: supabase stop --no-backup

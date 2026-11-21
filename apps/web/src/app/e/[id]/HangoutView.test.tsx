@@ -13,6 +13,8 @@ const { api, gate, push } = vi.hoisted(() => ({
     disableLink: vi.fn(),
     deleteEvent: vi.fn(),
     duplicateEvent: vi.fn(),
+    messages: vi.fn(),
+    sendMessage: vi.fn(),
   },
   gate: vi.fn(),
   push: vi.fn(),
@@ -20,6 +22,7 @@ const { api, gate, push } = vi.hoisted(() => ({
 let sessionState: { session: unknown; me: unknown; loading: boolean; signOut: () => Promise<void> };
 
 vi.mock('@/lib/api', () => ({ api }));
+vi.mock('@/lib/realtime', () => ({ subscribeToMessages: () => () => undefined }));
 vi.mock('@/components/SessionProvider', () => ({ useSession: () => sessionState }));
 vi.mock('@/components/useRequireAuth', () => ({ useRequireAuth: () => gate }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: push, refresh: vi.fn() }) }));
@@ -74,6 +77,7 @@ const signedInAs = (id: string) =>
 
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
+  api.messages.mockResolvedValue({ messages: [] });
   gate.mockReset();
   push.mockReset();
   signedOut();
@@ -172,7 +176,7 @@ describe('HangoutView signed out', () => {
 });
 
 describe('HangoutView signed in', () => {
-  it('replaces the public view with host, who is going and the chat slot', async () => {
+  it('replaces the public view with host, who is going and the chat', async () => {
     signedInAs(ME);
     api.getEvent.mockResolvedValue(full({ approximate: true }));
     const { container } = render(<HangoutView id={ID} k={undefined} initial={pub} />);

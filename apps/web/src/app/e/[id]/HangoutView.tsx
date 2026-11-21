@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { eventShareUrl } from '@/lib/share';
 
+import { Chat } from './Chat';
 import { EventWhen } from './EventWhen';
 import { HostActions } from './HostActions';
 import { Hero, MapSection, PublicHangout, VibeLine } from './PublicHangout';
@@ -199,8 +200,10 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
             </ul>
           </section>
 
-          {/* Filled by the chat (Task 11); members only. */}
-          <section className="hangout-section" data-slot="chat" aria-label="Chat" />
+          {/* Signed-in visitors only; people who are going can post. */}
+          <section className="hangout-section" data-slot="chat" aria-label="Chat">
+            <Chat key={event.id} eventId={event.id} isGoing={event.isGoing} />
+          </section>
         </div>
 
         <aside className="hangout-card">

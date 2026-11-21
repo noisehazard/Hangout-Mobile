@@ -1,0 +1,130 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { sql } from 'drizzle-orm';
+import { afterAll, describe, expect, it } from 'vitest';
+import { LOCAL_SUPABASE_URL } from './helpers/local-env';
+import { TRUE_POINT } from './helpers/privacy';
+import {
+  closeSeed,
+  createEvent,
+  createUser,
+  deleteSeededUsers,
+  enableLink,
+  join,
+  joinByLink,
+  localApiKey,
+  type SeededUser,
+  seedDb,
+} from './helpers/seed';
+
+/*
+ * The web chat receives new messages over Supabase Realtime with the visitor's own JWT, so row-level
+ * security decides who gets a row. This probes the real local Realtime service: an attendee gets an
+ * insert, and someone who can't access a private hangout gets nothing. Skipped when Realtime isn't up.
+ */
+
+const WAIT_MS = 5_000;
+const QUIET_MS = 3_000;
+
+async function realtimeUp(): Promise<boolean> {
+  try {
+    const key = await localApiKey('anon');
+    const res = await fetch(`${LOCAL_SUPABASE_URL}/realtime/v1/api/ping`, {
+      headers: { apikey: key },
+      signal: AbortSignal.timeout(2_000),
+    });
+    return res.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+const up = await realtimeUp();
+if (!up) {
+  console.warn(
+    'SKIPPING realtime.int.test.ts: Supabase Realtime is not reachable at http://127.0.0.1:54321. ' +
+      'Start the local stack without excluding realtime (see scripts/local-db.md).',
+  );
+}
+
+type Row = { id: string; event_id: string; body: string };
+const clients: SupabaseClient[] = [];
+
+/** A client signed in as `user`, subscribed to INSERTs on `messages` for `eventId`; resolves once joined. */
+async function listen(user: SeededUser, eventId: string): Promise<Row[]> {
+  const client = createClient(LOCAL_SUPABASE_URL, await localApiKey('anon'), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  clients.push(client);
+  await client.realtime.setAuth(user.token);
+  const received: Row[] = [];
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Realtime channel did not subscribe in time')), WAIT_MS);
+    client
+      .channel(`probe:${eventId}:${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: `event_id=eq.${eventId}` },
+        (p) => received.push(p.new as Row),
+      )
+      .subscribe((status, err) => {
+        if (status === 'SUBSCRIBED') {
+          clearTimeout(timer);
+          resolve();
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          clearTimeout(timer);
+          reject(err ?? new Error(`Realtime channel ${status}`));
+        }
+      });
+  });
+  return received;
+}
+
+const post = (user: SeededUser, eventId: string, body: string) =>
+  seedDb().asCaller(user.claims, (tx) =>
+    tx.execute(sql`insert into public.messages (event_id, profile_id, body) values (${eventId}::uuid, ${user.id}::uuid, ${body})`),
+  );
+
+async function until(cond: () => boolean, ms: number): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+}
+
+afterAll(async () => {
+  await Promise.all(clients.map((c) => c.removeAllChannels()));
+  await Promise.all(clients.map((c) => c.realtime.disconnect()));
+  await deleteSeededUsers();
+  await closeSeed();
+});
+
+describe.skipIf(!up)('chat over Realtime', () => {
+  it('an attendee receives an insert into their hangout', async () => {
+    const host = await createUser({ verified: true });
+    const guest = await createUser({ verified: true });
+    const { id: eventId } = await createEvent(host, { visibility: 'public', precision: 'exact', ...TRUE_POINT });
+    const poster = await createUser({ verified: true });
+    await join(guest, eventId);
+    await join(poster, eventId);
+
+    const got = await listen(guest, eventId);
+    await post(poster, eventId, 'hello from a friend');
+    await until(() => got.length > 0, WAIT_MS);
+    expect(got.map((r) => r.body)).toEqual(['hello from a friend']);
+  });
+
+  it("someone who can't access a private hangout receives nothing", async () => {
+    const host = await createUser({ verified: true });
+    const member = await createUser({ verified: true });
+    const outsider = await createUser({ verified: true });
+    const { id: eventId } = await createEvent(host, { visibility: 'private', precision: 'exact', ...TRUE_POINT });
+
+    await joinByLink(member, eventId, await enableLink(host, eventId));
+
+    const outsiderGot = await listen(outsider, eventId);
+    const memberGot = await listen(member, eventId); // control: Realtime is delivering for this event
+    await post(member, eventId, 'secret plans');
+    await until(() => memberGot.length > 0, WAIT_MS);
+    expect(memberGot).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, QUIET_MS));
+    expect(outsiderGot).toEqual([]);
+  });
+});

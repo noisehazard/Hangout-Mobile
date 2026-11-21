@@ -57,7 +57,7 @@ function su(): Pool {
  * well-known local secret; minting them here keeps them out of the repo as literals.
  * They only work against the local stack.
  */
-function localApiKey(role: 'anon' | 'service_role'): Promise<string> {
+export function localApiKey(role: 'anon' | 'service_role'): Promise<string> {
   return new SignJWT({ iss: 'supabase-demo', role })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setIssuedAt()

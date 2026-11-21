@@ -117,3 +117,15 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s ease;
 }
 .host-switch[aria-checked='true'] .host-switch-knob { transform: translateX(20px); }
+
+.chat-log { display: grid; gap: var(--space-sm); max-height: 420px; overflow-y: auto; padding: var(--space-xs) 0; }
+.chat-row { display: flex; }
+.chat-own { justify-content: flex-end; }
+.chat-bubble { max-width: 80%; background: var(--color-bg-element); border-radius: 12px; padding: var(--space-sm) var(--space-md); min-width: 0; }
+.chat-own .chat-bubble { background: var(--color-accent-soft, var(--color-bg-element)); }
+.chat-author { margin: 0 0 2px; font-size: 0.75rem; font-weight: 700; color: var(--color-text-muted); }
+.chat-body { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-older { margin-bottom: var(--space-sm); }
+.chat-composer { display: flex; gap: var(--space-sm); margin-top: var(--space-md); }
+.chat-composer input { flex: 1; min-width: 0; }
+.chat-join { font-style: italic; }
