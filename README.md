@@ -36,7 +36,7 @@ This is an npm-workspaces monorepo (Node 22, see `.nvmrc`).
 - `apps/api` — Hangout's own HTTP API (`@hangout/api`, NestJS). It connects to Postgres as the
   low-privilege `hangout_api` login and runs each request as the caller (`set local role`).
 - `apps/web` — the website (`@hangout/web`, Next.js): public privacy/terms pages, web account
-  deletion, and the browser app shell under `/app`.
+  deletion, and the browser app: Discover, the hangout page, create/edit and chat.
 - `packages/shared` — `@hangout/shared`: the API contract, error shapes, contact details and
   legal copy used by the phone app, the API and the website.
 - `supabase/` — migrations and edge functions (stays at the repo root).
@@ -90,6 +90,34 @@ dependency. Two things must be set up:
   delivers to your own team addresses. Custom SMTP is free: Authentication → Emails → SMTP
   Settings. Gmail works (enable 2-Step Verification, create a 16-character **App Password**, then
   host `smtp.gmail.com`, port `465`); so does Brevo (300/day free).
+
+#### Run the website against a local stack
+
+Needs Docker Desktop. From the repo root:
+
+```bash
+npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta --ignore-health-check
+npm run start:dev -w @hangout/api     # API on http://localhost:4000
+npm run dev -w @hangout/web           # website on http://localhost:3000
+```
+
+Realtime is included on purpose (the hangout chat uses it); sign-in codes land in Mailpit at
+http://127.0.0.1:54324. `apps/web/.env.local` points at the local stack (copy `.env.example`
+and fill in the anon key from `npx supabase status -o env`). See `scripts/local-db.md` for
+the stack itself.
+
+**End-to-end smoke test** (Playwright, Chromium): with the stack and both dev servers up, run
+
+```bash
+npm run e2e -w @hangout/web
+```
+
+It seeds a hangout as a verified user, finds it logged out, signs in with the emailed code,
+joins, chats, creates a hangout on `/create` and finds its card on Discover, then deletes
+the users it made. It reuses dev servers that are already running and starts them only if
+absent. The Playwright version is pinned to the one whose Chromium is already installed; set
+`PLAYWRIGHT_BROWSERS_PATH` to keep the browser download off a full system drive, and run
+`npx playwright install chromium` once if it is missing.
 
 #### Testing friends locally
 

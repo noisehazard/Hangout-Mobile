@@ -9,12 +9,12 @@ Needs Docker Desktop running.
 ## Start
 
 ```
-npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta,realtime --ignore-health-check
+npx supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta --ignore-health-check
 ```
 
 The excluded services are not needed by the tests and save several GB of
-images; health checks are skipped because they time out on slow machines.
-Kept: db, auth, gateway, rest, storage (migrations 0003/0012 touch
+images (Realtime is kept: the website's chat needs it); health checks are skipped because they time out on slow machines.
+Kept: db, auth, gateway, rest, realtime, storage (migrations 0003/0012 touch
 `storage.buckets`), mail catcher. Only run one `supabase start` at a time.
 
 `npx supabase db reset` applies migrations `0001`+ from scratch. After

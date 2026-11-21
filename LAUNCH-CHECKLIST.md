@@ -367,6 +367,22 @@ section 4 to that run.
   public hangout in range with its host's id, handle and place name. Check:
   `select has_function_privilege('anon', 'public.nearby_events(float8,float8,int)', 'execute');`
   must be `false`.
+- If any file older than `0026` is ever re-run, re-run `0026` right after it, then
+  confirm `0027`'s grants still hold with the `has_function_privilege` check above.
+- Set `TRUST_PROXY_HOPS=1` on Render (one proxy in front of the API). Without it
+  the API sees Render's proxy IP for every visitor and the per-IP limit on the
+  public routes is shared by everyone; `SSR_FORWARD_SECRET` (Render) and
+  `HANGOUT_SSR_SECRET` (the website host) must be the same value.
+- **Keep-alive ping (go-live item):** Render's free tier sleeps the API after
+  idle time, and `/e/[id]` gives up on a slow API after 3 s (it then loads in the
+  browser). Point an uptime monitor at `GET /health` every few minutes so first
+  visitors don't hit a cold start.
+- The live **Magic Link** email template must contain `{{ .Token }}`: the website's
+  sign-in dialog and web account deletion both verify a 6-digit code, and without
+  it the mail has only a link. Also the **Confirm signup** template, since a new
+  visitor's first sign-in creates the account.
+- Once a domain exists, set `EXPO_PUBLIC_SHARE_HOST` for the app (it still defaults
+  to a placeholder) so shared `/e/<id>` links open the website, and rebuild the app.
 - `0024` as originally committed fails on `my_events` (it dropped the `visibility`
   column); use the fixed file. If the original was ever run on live, it would
   have rolled back. Verify with
