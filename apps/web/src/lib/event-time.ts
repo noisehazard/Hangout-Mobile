@@ -2,6 +2,12 @@
 // but with clock times ("Tonight 19:00") because web cards sit next to each other and relative times jump.
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+/** A datetime-local input value ("2031-02-03T19:30") in the browser's zone. */
+export function toLocalInput(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const dayIndex = (d: Date) => Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
 const weekday = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'short' });

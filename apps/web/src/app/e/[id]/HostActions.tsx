@@ -6,8 +6,8 @@ import { useRouter } from 'next/navigation';
 import { type FormEvent, useId, useState } from 'react';
 
 import { api } from '@/lib/api';
-
-import { errorMessage } from './errors';
+import { errorMessage } from '@/lib/errors';
+import { toLocalInput } from '@/lib/event-time';
 
 type Props = {
   event: Pick<EventDetail, 'id' | 'startsAt' | 'linkToken'>;
@@ -15,13 +15,6 @@ type Props = {
 };
 
 const WEEK_MS = 7 * 86_400_000;
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** A datetime-local value ("2031-02-03T19:30") in the browser's zone. */
-function toLocalInput(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 /** The repeat picker starts on the same weekday and time, the first such slot still ahead (like the app's "Next week"). */
 function defaultRepeat(startsAt: string, now = Date.now()): string {
   let t = Date.parse(startsAt) + WEEK_MS;

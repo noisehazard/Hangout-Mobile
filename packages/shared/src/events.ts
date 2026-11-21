@@ -66,6 +66,8 @@ export const EventDetailSchema = EventCardSchema.extend({
   isGoing: z.boolean(),
   // Filled only for the host.
   linkToken: z.string().uuid().nullable(),
+  /** How the host chose to show the location; lets the host's edit form prefill it. Not in the public variants. */
+  precision: z.enum(['exact', 'approx']),
 });
 export type EventDetail = z.infer<typeof EventDetailSchema>;
 

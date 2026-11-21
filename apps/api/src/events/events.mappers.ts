@@ -58,5 +58,6 @@ export function toEventDetail(
     isHost: callerId !== null && r.host_id === callerId,
     isGoing: callerId !== null && attendees.some((a) => a.id === callerId),
     linkToken,
+    precision: r.location_precision === 'exact' ? 'exact' : 'approx',
   };
 }

@@ -171,6 +171,7 @@ describe('hangout client methods', () => {
       isHost: false,
       isGoing: false,
       linkToken: null,
+      precision: 'exact',
       newFieldFromFutureApi: 1,
     };
     const { client } = make('abc', json(detail));

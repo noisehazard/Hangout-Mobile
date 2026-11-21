@@ -60,4 +60,9 @@ describe('toEventDetail', () => {
     const h = toEventDetail(row, null, [], HOST, ID);
     expect(h).toMatchObject({ isHost: true, isGoing: false, linkToken: ID });
   });
+
+  it('reports the stored location precision, so the host edit form can prefill it', () => {
+    expect(toEventDetail(row, null, [], HOST, null).precision).toBe('approx');
+    expect(toEventDetail({ ...row, location_precision: 'exact' }, null, [], HOST, null).precision).toBe('exact');
+  });
 });

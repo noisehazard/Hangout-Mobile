@@ -8,9 +8,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useSession } from '@/components/SessionProvider';
 import { useRequireAuth } from '@/components/useRequireAuth';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { eventShareUrl } from '@/lib/share';
 
-import { errorMessage } from './errors';
 import { EventWhen } from './EventWhen';
 import { HostActions } from './HostActions';
 import { Hero, MapSection, PublicHangout, VibeLine } from './PublicHangout';

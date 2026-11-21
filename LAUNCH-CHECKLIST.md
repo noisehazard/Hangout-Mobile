@@ -311,6 +311,7 @@ the client. Fixed in code and committed; **none of it is live until migration
 #### Still open — needs the dashboard, not the repo
 
 - [ ] **`event-photos` has no policies in any migration.** `uploadEventPhoto`
+      (the app's, and since the web create form, `apps/web/src/lib/photo-upload.ts`)
       writes to it, but only the `avatars` bucket is created and policed in
       `0012`. That bucket was made by hand and its rules are unreviewed — open
       the dashboard and check who can write and delete. Note the object path is

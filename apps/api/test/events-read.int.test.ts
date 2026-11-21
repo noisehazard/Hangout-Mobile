@@ -195,7 +195,7 @@ describe('GET /v1/events/:id', () => {
     const asHost = await get(`/v1/events/${ev.id}`, host.token);
     expect(asHost.status).toBe(200);
     const hostView = EventDetailSchema.parse(asHost.body);
-    expect(hostView).toMatchObject({ isHost: true, linkToken: token, attendees: [] });
+    expect(hostView).toMatchObject({ isHost: true, linkToken: token, attendees: [], precision: 'exact' });
 
     const before = EventDetailSchema.parse((await get(`/v1/events/${ev.id}`, friend.token)).body);
     expect(before).toMatchObject({ isHost: false, isGoing: false, linkToken: null });

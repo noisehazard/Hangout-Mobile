@@ -64,6 +64,7 @@ const full = (over: Partial<EventDetail> = {}): EventDetail => ({
   isHost: false,
   isGoing: false,
   linkToken: null,
+  precision: 'exact',
   ...over,
 });
 
