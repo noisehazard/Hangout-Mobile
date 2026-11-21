@@ -141,3 +141,48 @@ grant execute on function public.get_event(uuid) to authenticated;
 grant execute on function public.get_event_by_link(uuid, uuid) to authenticated;
 grant execute on function public.my_events() to authenticated;
 grant execute on function public.list_attendees(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Every other SECURITY DEFINER function that only makes sense signed in.
+--
+-- These reached anon through PUBLIC and/or Supabase's default grants.
+-- get_public_profile handed a handle and avatar to anyone holding a profile id.
+-- Every RLS policy that calls one of the helpers (can_access_event,
+-- can_access_event_row, is_blocked_with, is_banned, is_admin) is `to
+-- authenticated`, so no anon query evaluates them. Trigger functions are left
+-- alone (a trigger runs whatever role fired it). service_role keeps its own
+-- explicit grant on each.
+-- ---------------------------------------------------------------------------
+
+revoke all on function public.get_public_profile(uuid) from public, anon;
+revoke all on function public.friend_activity() from public, anon;
+revoke all on function public.can_access_event(uuid) from public, anon;
+revoke all on function public.can_access_event_row(uuid, text, uuid) from public, anon;
+revoke all on function public.can_see_exact(uuid, uuid) from public, anon;
+revoke all on function public.is_blocked_with(uuid) from public, anon;
+revoke all on function public.is_admin() from public, anon;
+revoke all on function public.is_banned() from public, anon;
+revoke all on function public.is_verified() from public, anon;
+revoke all on function public.delete_my_account() from public, anon;
+revoke all on function public.register_push_token(text, text) from public, anon;
+revoke all on function public.admin_ban_user(uuid) from public, anon;
+revoke all on function public.admin_list_reports() from public, anon;
+revoke all on function public.admin_remove_event(uuid) from public, anon;
+revoke all on function public.admin_resolve_report(uuid) from public, anon;
+revoke all on function public.error_digest(timestamptz) from public, anon;
+grant execute on function public.get_public_profile(uuid) to authenticated;
+grant execute on function public.friend_activity() to authenticated;
+grant execute on function public.can_access_event(uuid) to authenticated;
+grant execute on function public.can_access_event_row(uuid, text, uuid) to authenticated;
+grant execute on function public.can_see_exact(uuid, uuid) to authenticated;
+grant execute on function public.is_blocked_with(uuid) to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.is_banned() to authenticated;
+grant execute on function public.is_verified() to authenticated;
+grant execute on function public.delete_my_account() to authenticated;
+grant execute on function public.register_push_token(text, text) to authenticated;
+grant execute on function public.admin_ban_user(uuid) to authenticated;
+grant execute on function public.admin_list_reports() to authenticated;
+grant execute on function public.admin_remove_event(uuid) to authenticated;
+grant execute on function public.admin_resolve_report(uuid) to authenticated;
+grant execute on function public.error_digest(timestamptz) to authenticated;

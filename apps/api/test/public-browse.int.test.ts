@@ -257,5 +257,10 @@ describe('logged-out callers only get the public readers (local Supabase)', () =
     ).toBe('42501');
     expect(await pgCode(query(anon, sql`select * from public.my_events()`))).toBe('42501');
     expect(await pgCode(query(anon, sql`select * from public.list_attendees(p_event_id => ${someEvent}::uuid)`))).toBe('42501');
+    // Handles and avatars are people data too.
+    expect(await pgCode(query(anon, sql`select * from public.get_public_profile(p_id => ${someEvent}::uuid)`))).toBe('42501');
+    expect(await pgCode(query(anon, sql`select * from public.friend_activity()`))).toBe('42501');
+    expect(await pgCode(query(anon, sql`select public.is_blocked_with(p_other => ${someEvent}::uuid)`))).toBe('42501');
+    expect(await pgCode(query(anon, sql`select public.can_access_event(p_event_id => ${someEvent}::uuid)`))).toBe('42501');
   });
 });
