@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm';
 import { type PublicEventCard, type PublicEventDetail, type PublicEventList } from '@hangout/shared';
 import { parseAreaQuery } from '../common/area-query';
 import type { Claims } from '../auth/jwt-verifier';
+import { type StorageUrls, storageUrls } from '../common/storage-url';
+import { ENV, type Env } from '../config/env';
 import { DbService } from '../db/db.service';
 
 const MAX_ROWS = 100;
@@ -24,12 +26,13 @@ type Row = {
 
 const iso = (v: Date | string) => new Date(v).toISOString();
 
-function toCard(r: Row): PublicEventCard {
+/** A photo URL that isn't this project's event-photos URL comes out as null. */
+function toCard(r: Row, urls: StorageUrls): PublicEventCard {
   return {
     id: r.id,
     title: r.title,
     vibe: r.theme,
-    photoUrl: r.photo_url,
+    photoUrl: urls.photo(r.photo_url),
     latitude: Number(r.latitude),
     longitude: Number(r.longitude),
     startsAt: iso(r.starts_at),
@@ -41,7 +44,14 @@ function toCard(r: Row): PublicEventCard {
 
 @Injectable()
 export class PublicEventsService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  private readonly urls: StorageUrls;
+
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ENV) env: Env,
+  ) {
+    this.urls = storageUrls(env.SUPABASE_URL);
+  }
 
   async browse(claims: Claims, query: Record<string, unknown>): Promise<PublicEventList> {
     const { box: b, from, to, vibe } = parseAreaQuery(query);
@@ -53,7 +63,7 @@ export class PublicEventsService {
           ${from ?? null}::timestamptz, ${to ?? null}::timestamptz, ${vibe ?? null}::text)`);
       return r.rows as Row[];
     });
-    return { events: rows.map(toCard), truncated: rows.length === MAX_ROWS };
+    return { events: rows.map((r) => toCard(r, this.urls)), truncated: rows.length === MAX_ROWS };
   }
 
   async detail(claims: Claims, id: string, token: string | undefined): Promise<PublicEventDetail> {
@@ -62,6 +72,6 @@ export class PublicEventsService {
       return r.rows[0] as Row | undefined;
     });
     if (!row) throw new NotFoundException('This hangout is private or no longer exists');
-    return { ...toCard(row), description: row.description ?? '', visibility: row.visibility ?? 'public' };
+    return { ...toCard(row, this.urls), description: row.description ?? '', visibility: row.visibility ?? 'public' };
   }
 }

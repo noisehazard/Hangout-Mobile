@@ -2,6 +2,8 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Me } from '@hangout/shared';
 import { sql } from 'drizzle-orm';
 import type { Claims } from '../auth/jwt-verifier';
+import { type StorageUrls, storageUrls } from '../common/storage-url';
+import { ENV, type Env } from '../config/env';
 import { DbService } from '../db/db.service';
 
 type ProfileRow = {
@@ -14,7 +16,14 @@ type ProfileRow = {
 
 @Injectable()
 export class MeService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  private readonly urls: StorageUrls;
+
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ENV) env: Env,
+  ) {
+    this.urls = storageUrls(env.SUPABASE_URL);
+  }
 
   /** The caller's own profile row, read as the caller. */
   async getMe(claims: Claims): Promise<Me> {
@@ -30,7 +39,7 @@ export class MeService {
       handle: row.handle,
       verified: row.verified,
       isAdmin: row.is_admin,
-      avatarUrl: row.avatar_url,
+      avatarUrl: this.urls.avatar(row.avatar_url),
       isAnonymous: claims.isAnonymous,
     };
   }

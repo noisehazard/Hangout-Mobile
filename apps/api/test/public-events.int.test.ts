@@ -145,6 +145,9 @@ describe('/v1/public/events (local Supabase)', () => {
       const res = await request(limited.getHttpServer()).get(url);
       expect(res.status).toBe(429);
       expect(res.body.error).toEqual({ code: 'rate_limited', message: 'Too many requests. Try again in a minute.' });
+      const retryAfter = Number(res.headers['retry-after']);
+      expect(retryAfter).toBeGreaterThanOrEqual(1);
+      expect(retryAfter).toBeLessThanOrEqual(60);
     } finally {
       await limited.close();
     }

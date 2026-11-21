@@ -19,7 +19,8 @@ import {
 /*
  * The web chat receives new messages over Supabase Realtime with the visitor's own JWT, so row-level
  * security decides who gets a row. This probes the real local Realtime service: an attendee gets an
- * insert, and someone who can't access a private hangout gets nothing. Skipped when Realtime isn't up.
+ * insert, and someone who can't access a private hangout gets nothing. Skipped when Realtime isn't up,
+ * except under CI, where it fails instead.
  */
 
 const WAIT_MS = 5_000;
@@ -41,6 +42,10 @@ async function realtimeUp(): Promise<boolean> {
 let up = false;
 beforeAll(async () => {
   up = await realtimeUp();
+  if (!up && process.env.CI) {
+    // In CI a missing Realtime is a broken stack, not a reason to skip the chat delivery check.
+    throw new Error('Supabase Realtime is not reachable at http://127.0.0.1:54321 and CI is set; failing instead of skipping.');
+  }
   if (!up) {
     console.warn(
       'SKIPPING realtime.int.test.ts: Supabase Realtime is not reachable at http://127.0.0.1:54321. ' +

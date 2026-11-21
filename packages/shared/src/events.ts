@@ -17,12 +17,19 @@ export const BBoxSchema = z
   .refine((b) => b.minLat <= b.maxLat && b.minLng <= b.maxLng, { message: 'Invalid area' });
 export type BBox = z.infer<typeof BBoxSchema>;
 
+/**
+ * A photo or avatar URL in a response. An invalid value becomes null instead of failing the
+ * parse, so one bad row can't break a whole list (the API already drops anything that isn't
+ * this project's storage URL; this is the client's second line).
+ */
+export const ImageUrlSchema = z.string().url().nullable().catch(null);
+
 export const BusinessSchema = z.object({ name: z.string(), verified: z.boolean() }).nullable();
 
 export const PersonSchema = z.object({
   id: z.string().uuid(),
   handle: z.string().nullable(),
-  avatarUrl: z.string().url().nullable(),
+  avatarUrl: ImageUrlSchema,
 });
 export type Person = z.infer<typeof PersonSchema>;
 
@@ -32,7 +39,7 @@ export const PublicEventCardSchema = z.object({
   id: z.string().uuid(),
   title: z.string(),
   vibe: z.string().nullable(),
-  photoUrl: z.string().url().nullable(),
+  photoUrl: ImageUrlSchema,
   latitude: z.number(),
   longitude: z.number(),
   startsAt: iso(),

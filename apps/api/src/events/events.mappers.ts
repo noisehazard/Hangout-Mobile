@@ -1,4 +1,5 @@
 import type { EventCard, EventDetail, Person } from '@hangout/shared';
+import type { StorageUrls } from '../common/storage-url';
 
 /** A row of nearby_events / get_event / get_event_by_link / my_events. */
 export type EventRow = {
@@ -24,19 +25,20 @@ export type EventRow = {
 
 const iso = (v: Date | string) => new Date(v).toISOString();
 
-export function toEventCard(r: EventRow, hostAvatarUrl: string | null): EventCard {
+/** Photo and avatar URLs that aren't this project's storage URLs come out as null. */
+export function toEventCard(r: EventRow, hostAvatarUrl: string | null, urls: StorageUrls): EventCard {
   return {
     id: r.id,
     title: r.title,
     vibe: r.theme,
-    photoUrl: r.photo_url,
+    photoUrl: urls.photo(r.photo_url),
     latitude: Number(r.latitude),
     longitude: Number(r.longitude),
     startsAt: iso(r.starts_at),
     endsAt: iso(r.ends_at),
     goingCount: Number(r.attendee_count),
     business: null,
-    host: { id: r.host_id, handle: r.host_handle, avatarUrl: hostAvatarUrl },
+    host: { id: r.host_id, handle: r.host_handle, avatarUrl: urls.avatar(hostAvatarUrl) },
     approximate: r.approximate,
     visibility: r.visibility,
     friendsGoing: Number(r.friends_going),
@@ -50,11 +52,12 @@ export function toEventDetail(
   attendees: Person[],
   callerId: string | null,
   linkToken: string | null,
+  urls: StorageUrls,
 ): EventDetail {
   return {
-    ...toEventCard(r, hostAvatarUrl),
+    ...toEventCard(r, hostAvatarUrl, urls),
     description: r.description ?? '',
-    attendees,
+    attendees: attendees.map((a) => ({ ...a, avatarUrl: urls.avatar(a.avatarUrl) })),
     isHost: callerId !== null && r.host_id === callerId,
     isGoing: callerId !== null && attendees.some((a) => a.id === callerId),
     linkToken,

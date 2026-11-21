@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { type Message, MessageInputSchema } from '@hangout/shared';
 import type { Claims } from '../auth/jwt-verifier';
+import { type StorageUrls, storageUrls } from '../common/storage-url';
+import { ENV, type Env } from '../config/env';
 import { DbService } from '../db/db.service';
 import { pgErrorCode } from '../db/pg-errors';
 
@@ -11,18 +13,26 @@ const BeforeSchema = z.iso.datetime({ offset: true });
 
 type Row = { id: string; body: string; created_at: Date | string; profile_id: string; handle: string | null; avatar_url: string | null };
 
-function toMessage(r: Row): Message {
+/** An avatar URL that isn't this project's avatars URL comes out as null. */
+function toMessage(r: Row, urls: StorageUrls): Message {
   return {
     id: r.id,
     body: r.body,
     createdAt: new Date(r.created_at).toISOString(),
-    author: { id: r.profile_id, handle: r.handle, avatarUrl: r.avatar_url },
+    author: { id: r.profile_id, handle: r.handle, avatarUrl: urls.avatar(r.avatar_url) },
   };
 }
 
 @Injectable()
 export class MessagesService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  private readonly urls: StorageUrls;
+
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ENV) env: Env,
+  ) {
+    this.urls = storageUrls(env.SUPABASE_URL);
+  }
 
   /**
    * Newest 50 at or before `before` (default now), oldest first. Row-level security hides what the caller may not see.
@@ -47,7 +57,7 @@ export class MessagesService {
         limit ${PAGE}`);
       return r.rows as Row[];
     });
-    return { messages: rows.reverse().map(toMessage) };
+    return { messages: rows.reverse().map((m) => toMessage(m, this.urls)) };
   }
 
   async send(claims: Claims, eventId: string, body: unknown): Promise<Message> {
@@ -70,7 +80,7 @@ export class MessagesService {
         if (pgErrorCode(e) === '42501') throw new ForbiddenException('Join this hangout to chat');
         throw e;
       }
-      return toMessage(row);
+      return toMessage(row, this.urls);
     });
   }
 }

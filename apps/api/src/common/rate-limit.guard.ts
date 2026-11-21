@@ -1,5 +1,5 @@
 import { type CanActivate, type ExecutionContext, HttpException, Inject, Injectable, Optional } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { ENV, type Env } from '../config/env';
 import { clientIp } from './client-ip';
 
@@ -29,6 +29,8 @@ export class RateLimitGuard implements CanActivate {
     }
     w.count += 1;
     if (w.count > this.env.PUBLIC_RATE_LIMIT) {
+      const retryAfterS = Math.max(1, Math.ceil((w.resetAt - now) / 1000));
+      context.switchToHttp().getResponse<Response>().setHeader('Retry-After', String(retryAfterS));
       throw new HttpException('Too many requests. Try again in a minute.', 429);
     }
     return true;

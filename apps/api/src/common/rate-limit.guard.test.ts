@@ -10,7 +10,8 @@ const env = (over: Partial<Env> = {}) =>
   ({ PUBLIC_RATE_LIMIT: 60, PUBLIC_RATE_WINDOW_S: 60, SSR_FORWARD_SECRET: undefined, ...over }) as Env;
 
 const req = (ip: string, headers: Record<string, string> = {}) => ({ ip, headers }) as unknown as Request;
-const ctx = (r: Request) => ({ switchToHttp: () => ({ getRequest: () => r }) }) as unknown as ExecutionContext;
+const ctx = (r: Request, res: { setHeader: (k: string, v: string) => void } = { setHeader: () => {} }) =>
+  ({ switchToHttp: () => ({ getRequest: () => r, getResponse: () => res }) }) as unknown as ExecutionContext;
 
 describe('RateLimitGuard', () => {
   it('rejects the 61st call in a window with 429 and lets the next window through', () => {
@@ -23,6 +24,20 @@ describe('RateLimitGuard', () => {
     );
     t += 60_000;
     expect(guard.canActivate(c)).toBe(true);
+  });
+
+  it('sets Retry-After to the seconds left in the window on a 429', () => {
+    let t = 1_000_000;
+    const guard = new RateLimitGuard(env({ PUBLIC_RATE_LIMIT: 1 }), () => t);
+    const headers: Record<string, string> = {};
+    const c = ctx(req('5.5.5.5'), { setHeader: (k, v) => (headers[k] = v) });
+    expect(guard.canActivate(c)).toBe(true);
+    t += 15_500;
+    expect(() => guard.canActivate(c)).toThrow();
+    expect(headers['Retry-After']).toBe('45');
+    t += 44_000;
+    expect(() => guard.canActivate(c)).toThrow();
+    expect(headers['Retry-After']).toBe('1');
   });
 
   it('counts each IP separately', () => {

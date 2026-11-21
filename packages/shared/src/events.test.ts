@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BBoxSchema,
+  EventDetailSchema,
   EventInputSchema,
+  EventListSchema,
+  MessageSchema,
   PublicEventCardSchema,
   PublicEventCardStrictSchema,
 } from './events';
@@ -48,9 +51,59 @@ describe('PublicEventCardStrictSchema', () => {
   });
 });
 
+describe('photo and avatar URLs fall back to null', () => {
+  const PERSON = { id: '4f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c', handle: 'ana', avatarUrl: 'not a url' };
+  const FULL = {
+    ...CARD,
+    photoUrl: 'not a url',
+    host: PERSON,
+    approximate: false,
+    visibility: 'public',
+    friendsGoing: 0,
+    locationName: null,
+  };
+
+  it('an invalid photoUrl parses as null instead of failing the card', () => {
+    const r = PublicEventCardStrictSchema.safeParse({ ...CARD, photoUrl: 'not a url' });
+    expect(r.success).toBe(true);
+    expect(r.data?.photoUrl).toBeNull();
+    expect(PublicEventCardSchema.parse({ ...CARD, photoUrl: 42 }).photoUrl).toBeNull();
+  });
+
+  it('one bad row does not fail a whole list', () => {
+    const list = EventListSchema.parse({ events: [FULL, { ...FULL, photoUrl: 'https://ok.example/p.jpg' }], truncated: false });
+    expect(list.events.map((e) => e.photoUrl)).toEqual([null, 'https://ok.example/p.jpg']);
+    expect(list.events[0].host.avatarUrl).toBeNull();
+  });
+
+  it('an invalid avatarUrl parses as null on attendees and chat authors', () => {
+    const d = EventDetailSchema.parse({
+      ...FULL,
+      description: '',
+      attendees: [PERSON],
+      isHost: false,
+      isGoing: false,
+      linkToken: null,
+      precision: 'exact',
+    });
+    expect(d.attendees[0].avatarUrl).toBeNull();
+    const m = MessageSchema.parse({ id: CARD.id, body: 'hi', createdAt: CARD.endsAt, author: PERSON });
+    expect(m.author.avatarUrl).toBeNull();
+  });
+
+  it('a valid URL is kept', () => {
+    expect(PublicEventCardSchema.parse({ ...CARD, photoUrl: 'https://ok.example/p.jpg' }).photoUrl).toBe(
+      'https://ok.example/p.jpg',
+    );
+  });
+});
+
 describe('EventInputSchema', () => {
   it('accepts valid input', () => {
     expect(EventInputSchema.safeParse(INPUT).success).toBe(true);
+  });
+  it('still rejects an invalid photoUrl (writes are not tolerant)', () => {
+    expect(EventInputSchema.safeParse({ ...INPUT, photoUrl: 'not a url' }).success).toBe(false);
   });
   it('rejects endsAt <= startsAt', () => {
     expect(EventInputSchema.safeParse({ ...INPUT, endsAt: INPUT.startsAt }).success).toBe(false);
