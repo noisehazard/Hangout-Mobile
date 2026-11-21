@@ -113,4 +113,21 @@ describe('useRequireAuth', () => {
     await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1));
     expect(action).not.toHaveBeenCalled();
   });
+
+  it('does not run a dropped action when a verify that was in flight at close time succeeds', async () => {
+    const action = vi.fn();
+    const user = await setup(action);
+    await user.click(screen.getByRole('button', { name: 'go' }));
+    await submitEmail(user);
+    let resolveVerify!: (v: { error: null }) => void;
+    auth.verifyOtp.mockReturnValueOnce(new Promise((r) => (resolveVerify = r)));
+    await submitCode(user);
+    await user.click(screen.getByRole('button', { name: /close/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    resolveVerify({ error: null }); // sign-in completes after the dialog was closed, with no new action queued
+    await vi.waitFor(() => expect(auth.verifyOtp).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(action).not.toHaveBeenCalled();
+  });
 });
