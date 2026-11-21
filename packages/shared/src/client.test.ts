@@ -113,4 +113,68 @@ describe('hangout client methods', () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.message).toBe('You are banned.');
   });
+
+  it('getPublicEvent sends no Authorization and URL-encodes k', async () => {
+    const { client, fetchMock } = make('abc', json({}, 200));
+    await client.getPublicEvent('e1', 'a b&c').catch(() => undefined);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.test/public/events/e1?k=a%20b%26c');
+    expect(init.headers as Record<string, string>).not.toHaveProperty('Authorization');
+  });
+
+  it("join('e1') without k sends {}", async () => {
+    const { client, fetchMock } = make('abc', new Response(null, { status: 204 }));
+    await client.join('e1');
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.body).toBe('{}');
+  });
+
+  it('browsePublic tolerates an unknown field in the response', async () => {
+    const card = {
+      id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c',
+      title: 'Coffee',
+      vibe: null,
+      photoUrl: null,
+      latitude: 47,
+      longitude: 28.8,
+      startsAt: '2026-11-21T10:00:00Z',
+      endsAt: '2026-11-21T12:00:00Z',
+      goingCount: 0,
+      business: null,
+      newFieldFromFutureApi: 1,
+    };
+    const { client } = make('abc', json({ events: [card], truncated: false, extra: true }));
+    const r = await client.browsePublic({ bbox: BBOX, window: 'any' });
+    expect(r.events[0]?.title).toBe('Coffee');
+  });
+
+  it('getEvent tolerates an unknown field in the response', async () => {
+    const person = { id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c', handle: null, avatarUrl: null };
+    const detail = {
+      id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c',
+      title: 'Coffee',
+      vibe: null,
+      photoUrl: null,
+      latitude: 47,
+      longitude: 28.8,
+      startsAt: '2026-11-21T10:00:00Z',
+      endsAt: '2026-11-21T12:00:00Z',
+      goingCount: 0,
+      business: null,
+      host: person,
+      approximate: false,
+      visibility: 'public',
+      friendsGoing: 0,
+      locationName: null,
+      description: '',
+      attendees: [],
+      isHost: false,
+      isGoing: false,
+      linkToken: null,
+      newFieldFromFutureApi: 1,
+    };
+    const { client } = make('abc', json(detail));
+    const r = await client.getEvent('e1');
+    expect(r.title).toBe('Coffee');
+  });
 });

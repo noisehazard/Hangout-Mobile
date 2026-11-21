@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { BBoxSchema, EventInputSchema, PublicEventCardSchema } from './events';
+import {
+  BBoxSchema,
+  EventInputSchema,
+  PublicEventCardSchema,
+  PublicEventCardStrictSchema,
+} from './events';
 
 const CARD = {
   id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c',
@@ -29,12 +34,17 @@ const INPUT = {
   visibility: 'public',
 };
 
-describe('PublicEventCardSchema', () => {
+describe('PublicEventCardStrictSchema', () => {
   it('accepts a valid card', () => {
-    expect(PublicEventCardSchema.safeParse(CARD).success).toBe(true);
+    expect(PublicEventCardStrictSchema.safeParse(CARD).success).toBe(true);
+  });
+  it('the non-strict card strips an extra key instead of failing', () => {
+    const r = PublicEventCardSchema.safeParse({ ...CARD, host: { id: 'x' } });
+    expect(r.success).toBe(true);
+    expect(r.data).not.toHaveProperty('host');
   });
   it('rejects an extra host key', () => {
-    expect(PublicEventCardSchema.safeParse({ ...CARD, host: { id: 'x' } }).success).toBe(false);
+    expect(PublicEventCardStrictSchema.safeParse({ ...CARD, host: { id: 'x' } }).success).toBe(false);
   });
 });
 

@@ -26,27 +26,28 @@ export const PersonSchema = z.object({
 });
 export type Person = z.infer<typeof PersonSchema>;
 
-// Strict: the logged-out shape must never grow people, exact points or tokens by accident.
-export const PublicEventCardSchema = z
-  .object({
-    id: z.string().uuid(),
-    title: z.string(),
-    vibe: z.string().nullable(),
-    photoUrl: z.string().url().nullable(),
-    latitude: z.number(),
-    longitude: z.number(),
-    startsAt: iso(),
-    endsAt: iso(),
-    goingCount: z.number().int(),
-    business: BusinessSchema,
-  })
-  .strict();
+// Response schemas are non-strict (unknown keys are stripped) so installed app versions keep
+// working when the API adds fields. The *Strict variants are the exact privacy allow-list.
+export const PublicEventCardSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  vibe: z.string().nullable(),
+  photoUrl: z.string().url().nullable(),
+  latitude: z.number(),
+  longitude: z.number(),
+  startsAt: iso(),
+  endsAt: iso(),
+  goingCount: z.number().int(),
+  business: BusinessSchema,
+});
+export const PublicEventCardStrictSchema = PublicEventCardSchema.strict();
 export type PublicEventCard = z.infer<typeof PublicEventCardSchema>;
 
 export const PublicEventDetailSchema = PublicEventCardSchema.extend({
   description: z.string(),
   visibility: VisibilitySchema,
 });
+export const PublicEventDetailStrictSchema = PublicEventDetailSchema.strict();
 export type PublicEventDetail = z.infer<typeof PublicEventDetailSchema>;
 
 export const EventCardSchema = PublicEventCardSchema.extend({
