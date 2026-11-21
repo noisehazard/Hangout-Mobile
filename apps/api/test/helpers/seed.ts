@@ -251,6 +251,31 @@ export async function setBanned(user: SeededUser, banned: boolean): Promise<void
   await su().query('update public.profiles set banned = $2 where id = $1', [user.id, banned]);
 }
 
+/** Sets an event's photo_url directly (as the superuser), bypassing every write-time check. */
+export async function setEventPhoto(eventId: string, url: string | null): Promise<void> {
+  await su().query('update public.events set photo_url = $2 where id = $1', [eventId, url]);
+}
+
+/** Sets a profile's avatar_url directly (as the superuser), bypassing every write-time check. */
+export async function setAvatar(user: SeededUser, url: string | null): Promise<void> {
+  await su().query('update public.profiles set avatar_url = $2 where id = $1', [user.id, url]);
+}
+
+/**
+ * Runs `fn` as the superuser inside a transaction that is always rolled back, for tests that
+ * need to change grants or run migration fragments without leaving anything behind.
+ */
+export async function asSuperuserRolledBack<T>(fn: (q: (text: string) => Promise<unknown>) => Promise<T>): Promise<T> {
+  const client = await su().connect();
+  try {
+    await client.query('begin');
+    return await fn((text) => client.query(text));
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
+}
+
 /** Deletes every user this module created (profiles, events, etc. cascade). */
 export async function deleteSeededUsers(): Promise<void> {
   if (created.size === 0) return;

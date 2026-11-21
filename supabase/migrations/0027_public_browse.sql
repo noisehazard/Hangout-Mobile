@@ -28,8 +28,21 @@
 -- what. The phone app always has a session (anonymous sign-ins are role
 -- `authenticated`), so revoking anon loses nothing.
 --
--- Independent of 0026 in either order: it only creates functions and changes
--- function grants.
+-- Requires 0026: apply it after 0026, never before or without it. 0026 revokes
+-- INSERT on event_attendees and drops the "join as self" policy; without that,
+-- the attendee branch of can_access_event below would let any signed-in user
+-- insert themselves as an attendee and open every friends/private hangout. The
+-- guard right below refuses to run while authenticated can still insert there.
+
+-- guard:begin
+do $guard$
+begin
+  if has_table_privilege('authenticated', 'public.event_attendees', 'insert') then
+    raise exception '0027 needs 0026 applied first';
+  end if;
+end
+$guard$;
+-- guard:end
 
 -- ---------------------------------------------------------------------------
 -- browse_events
@@ -169,7 +182,6 @@ revoke all on function public.admin_ban_user(uuid) from public, anon;
 revoke all on function public.admin_list_reports() from public, anon;
 revoke all on function public.admin_remove_event(uuid) from public, anon;
 revoke all on function public.admin_resolve_report(uuid) from public, anon;
-revoke all on function public.error_digest(timestamptz) from public, anon;
 grant execute on function public.get_public_profile(uuid) to authenticated;
 grant execute on function public.friend_activity() to authenticated;
 grant execute on function public.can_access_event(uuid) to authenticated;
@@ -185,7 +197,33 @@ grant execute on function public.admin_ban_user(uuid) to authenticated;
 grant execute on function public.admin_list_reports() to authenticated;
 grant execute on function public.admin_remove_event(uuid) to authenticated;
 grant execute on function public.admin_resolve_report(uuid) to authenticated;
-grant execute on function public.error_digest(timestamptz) to authenticated;
+
+-- error_digest is read by the scheduled digest job only (service_role).
+revoke all on function public.error_digest(timestamptz) from public, anon, authenticated;
+grant execute on function public.error_digest(timestamptz) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- The plain (SECURITY INVOKER) RPCs that only make sense signed in. They kept
+-- anon's EXECUTE from PUBLIC and Supabase's default grants; with no auth.uid()
+-- they do nothing useful, so anon loses nothing.
+-- ---------------------------------------------------------------------------
+
+revoke all on function public.leave_event(uuid) from public, anon;
+revoke all on function public.list_blocked() from public, anon;
+revoke all on function public.list_friend_requests() from public, anon;
+revoke all on function public.list_friends() from public, anon;
+revoke all on function public.list_my_invites() from public, anon;
+revoke all on function public.remove_friend(uuid) from public, anon;
+revoke all on function public.set_handle(text) from public, anon;
+revoke all on function public.unblock_user(uuid) from public, anon;
+grant execute on function public.leave_event(uuid) to authenticated, service_role;
+grant execute on function public.list_blocked() to authenticated, service_role;
+grant execute on function public.list_friend_requests() to authenticated, service_role;
+grant execute on function public.list_friends() to authenticated, service_role;
+grant execute on function public.list_my_invites() to authenticated, service_role;
+grant execute on function public.remove_friend(uuid) to authenticated, service_role;
+grant execute on function public.set_handle(text) to authenticated, service_role;
+grant execute on function public.unblock_user(uuid) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- my_event_link_token
@@ -208,13 +246,14 @@ revoke all on function public.my_event_link_token(uuid) from public, anon;
 grant execute on function public.my_event_link_token(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- can_access_event: attendees keep access
+-- can_access_event: attendees keep access, unless a block stands
 --
 -- Someone who joined a friends/private hangout through a share link has no
 -- friendship or invite, so the 0018 predicate shut them out of its attendee
--- list and chat right after joining. Being an attendee now also grants access.
--- Everything else is unchanged; blocks are still enforced by the callers
--- (get_event*, the messages policy).
+-- list and chat right after joining. Being an attendee now also grants access,
+-- but never across a block with the host: block_user does not remove the
+-- attendance, and a block must always cut contact. Attendance (and so access)
+-- survives an unfriend or a disabled link on purpose: "you joined, you stay".
 -- ---------------------------------------------------------------------------
 
 create or replace function public.can_access_event(p_event_id uuid)
@@ -224,9 +263,12 @@ returns boolean language sql stable security definer set search_path = public as
     where e.id = p_event_id
       and (
         public.can_access_event_row(e.host_id, e.visibility, e.id)
-        or exists (
-          select 1 from public.event_attendees a
-          where a.event_id = e.id and a.profile_id = auth.uid()
+        or (
+          exists (
+            select 1 from public.event_attendees a
+            where a.event_id = e.id and a.profile_id = auth.uid()
+          )
+          and not public.is_blocked_with(e.host_id)
         )
       )
   );
@@ -234,3 +276,40 @@ $$;
 
 revoke all on function public.can_access_event(uuid) from public, anon;
 grant execute on function public.can_access_event(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- invite_friend keeps the pre-0027 predicate
+--
+-- Inviting is a way in to invite-only hangouts, so being an attendee is not
+-- enough: a link joiner whose link was disabled, or an attendee the host
+-- blocked, must not keep adding people. Same as 0026 except the access check
+-- uses the 0018 row predicate instead of the attendee-widened can_access_event.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.invite_friend(p_event_id uuid, p_friend_id uuid)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_banned() then raise exception 'Your account is suspended'; end if;
+  if not public.is_verified() then raise exception 'Verify your email to invite'; end if;
+  if not exists (
+      select 1 from public.events e
+      where e.id = p_event_id
+        and public.can_access_event_row(e.host_id, e.visibility, e.id)) then
+    raise exception 'You can''t invite people to this hangout';
+  end if;
+  if public.is_blocked_with(p_friend_id) then raise exception 'Cannot invite this person'; end if;
+  if not exists (select 1 from public.friendships f
+      where f.status = 'accepted'
+        and ((f.requester_id = auth.uid() and f.addressee_id = p_friend_id)
+          or (f.requester_id = p_friend_id and f.addressee_id = auth.uid()))) then
+    raise exception 'You can only invite friends';
+  end if;
+  insert into public.event_invites (event_id, inviter_id, invitee_id)
+  values (p_event_id, auth.uid(), p_friend_id)
+  on conflict (event_id, invitee_id) do nothing;
+end;
+$$;
+
+revoke all on function public.invite_friend(uuid, uuid) from public, anon;
+grant execute on function public.invite_friend(uuid, uuid) to authenticated;

@@ -265,6 +265,33 @@ describe('logged-out callers only get the public readers (local Supabase)', () =
     expect(await pgCode(query(anon, sql`select public.is_blocked_with(p_other => ${someEvent}::uuid)`))).toBe('42501');
     expect(await pgCode(query(anon, sql`select public.can_access_event(p_event_id => ${someEvent}::uuid)`))).toBe('42501');
   });
+
+  it('anon cannot execute the signed-in invoker RPCs either', async () => {
+    const someId = '00000000-0000-4000-8000-000000000000';
+    const refused = [
+      sql`select public.leave_event(p_event_id => ${someId}::uuid)`,
+      sql`select * from public.list_blocked()`,
+      sql`select * from public.list_friend_requests()`,
+      sql`select * from public.list_friends()`,
+      sql`select * from public.list_my_invites()`,
+      sql`select public.remove_friend(p_friend_id => ${someId}::uuid)`,
+      sql`select public.set_handle(p_handle => 'nobody_here')`,
+      sql`select public.unblock_user(p_target => ${someId}::uuid)`,
+    ];
+    for (const q of refused) expect(await pgCode(query(anon, q))).toBe('42501');
+    // Still open to signed-in users.
+    const user = await createUser({ verified: true });
+    expect(await pgCode(query(user, sql`select * from public.list_friends()`))).toBe('resolved');
+  });
+
+  it('error_digest is for service_role only', async () => {
+    const since = sql`select * from public.error_digest(p_since => now() - interval '1 day')`;
+    expect(await pgCode(query(anon, since))).toBe('42501');
+    const user = await createUser({ verified: true });
+    expect(await pgCode(query(user, since))).toBe('42501');
+    const admin = await createUser({ verified: true, admin: true });
+    expect(await pgCode(query(admin, since))).toBe('42501');
+  });
 });
 
 describe('my_event_link_token (local Supabase)', () => {
