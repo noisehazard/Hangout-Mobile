@@ -1,0 +1,108 @@
+import { z } from 'zod';
+
+import { VIBES } from './vibes';
+
+const iso = () => z.iso.datetime({ offset: true });
+
+export const VisibilitySchema = z.enum(['public', 'friends', 'private']);
+export type Visibility = z.infer<typeof VisibilitySchema>;
+
+export const BBoxSchema = z
+  .object({
+    minLat: z.number().min(-90).max(90),
+    minLng: z.number().min(-180).max(180),
+    maxLat: z.number().min(-90).max(90),
+    maxLng: z.number().min(-180).max(180),
+  })
+  .refine((b) => b.minLat <= b.maxLat && b.minLng <= b.maxLng, { message: 'Invalid area' });
+export type BBox = z.infer<typeof BBoxSchema>;
+
+export const BusinessSchema = z.object({ name: z.string(), verified: z.boolean() }).nullable();
+
+export const PersonSchema = z.object({
+  id: z.string().uuid(),
+  handle: z.string().nullable(),
+  avatarUrl: z.string().url().nullable(),
+});
+export type Person = z.infer<typeof PersonSchema>;
+
+// Strict: the logged-out shape must never grow people, exact points or tokens by accident.
+export const PublicEventCardSchema = z
+  .object({
+    id: z.string().uuid(),
+    title: z.string(),
+    vibe: z.string().nullable(),
+    photoUrl: z.string().url().nullable(),
+    latitude: z.number(),
+    longitude: z.number(),
+    startsAt: iso(),
+    endsAt: iso(),
+    goingCount: z.number().int(),
+    business: BusinessSchema,
+  })
+  .strict();
+export type PublicEventCard = z.infer<typeof PublicEventCardSchema>;
+
+export const PublicEventDetailSchema = PublicEventCardSchema.extend({
+  description: z.string(),
+  visibility: VisibilitySchema,
+});
+export type PublicEventDetail = z.infer<typeof PublicEventDetailSchema>;
+
+export const EventCardSchema = PublicEventCardSchema.extend({
+  host: PersonSchema,
+  approximate: z.boolean(),
+  visibility: VisibilitySchema,
+  friendsGoing: z.number().int(),
+  locationName: z.string().nullable(),
+});
+export type EventCard = z.infer<typeof EventCardSchema>;
+
+export const EventDetailSchema = EventCardSchema.extend({
+  description: z.string(),
+  attendees: z.array(PersonSchema),
+  isHost: z.boolean(),
+  isGoing: z.boolean(),
+  // Filled only for the host.
+  linkToken: z.string().uuid().nullable(),
+});
+export type EventDetail = z.infer<typeof EventDetailSchema>;
+
+export const eventListSchema = <T extends z.ZodType>(item: T) =>
+  z.object({ events: z.array(item), truncated: z.boolean() });
+export const PublicEventListSchema = eventListSchema(PublicEventCardSchema);
+export type PublicEventList = z.infer<typeof PublicEventListSchema>;
+export const EventListSchema = eventListSchema(EventCardSchema);
+export type EventList = z.infer<typeof EventListSchema>;
+
+// The mobile create form enforces no length limits of its own, so these are the brief's.
+export const EventInputSchema = z
+  .object({
+    title: z.string().min(1).max(80),
+    description: z.string().max(2000),
+    vibe: z.enum(VIBES).nullable(),
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    locationName: z.string().max(200).nullable(),
+    startsAt: iso(),
+    endsAt: iso(),
+    photoUrl: z.string().url().nullable(),
+    precision: z.enum(['exact', 'approx']),
+    visibility: VisibilitySchema,
+  })
+  .refine((e) => Date.parse(e.endsAt) > Date.parse(e.startsAt), {
+    message: 'End time must be after the start time',
+    path: ['endsAt'],
+  });
+export type EventInput = z.infer<typeof EventInputSchema>;
+
+export const MessageSchema = z.object({
+  id: z.string().uuid(),
+  body: z.string(),
+  createdAt: iso(),
+  author: PersonSchema,
+});
+export type Message = z.infer<typeof MessageSchema>;
+
+export const MessageInputSchema = z.object({ body: z.string().trim().min(1).max(1000) });
+export type MessageInput = z.infer<typeof MessageInputSchema>;

@@ -72,3 +72,45 @@ describe('api client', () => {
     expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].method).toBe('DELETE');
   });
 });
+
+describe('hangout client methods', () => {
+  const BBOX = { minLat: 46, minLng: 28, maxLat: 48, maxLng: 29 };
+
+  it('browsePublic sends no Authorization even when a token exists', async () => {
+    const { client, fetchMock } = make('abc', json({ events: [], truncated: false }));
+    await client.browsePublic({ bbox: BBOX, window: 'any' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers as Record<string, string>).not.toHaveProperty('Authorization');
+    expect(url).toContain('/public/events?');
+    expect(url).toContain('minLat=46');
+    expect(url).toContain('maxLng=29');
+  });
+
+  it('browse sends the token', async () => {
+    const { client, fetchMock } = make('abc', json({ events: [], truncated: false }));
+    await client.browse({ bbox: BBOX, window: 'any', vibe: 'Coffee' });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer abc');
+    expect(url).toContain('vibe=Coffee');
+  });
+
+  it("join('e1','tok') POSTs {\"k\":\"tok\"} as JSON", async () => {
+    const { client, fetchMock } = make('abc', new Response(null, { status: 204 }));
+    await client.join('e1', 'tok');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.test/events/e1/join');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe('{"k":"tok"}');
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+  });
+
+  it('error envelopes map to ApiError on hangout calls', async () => {
+    const { client } = make(
+      'abc',
+      json({ error: { code: 'forbidden', message: 'You are banned.' } }, 403),
+    );
+    const err = await client.join('e1').catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe('You are banned.');
+  });
+});

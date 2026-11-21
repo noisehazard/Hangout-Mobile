@@ -1,11 +1,48 @@
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { ApiError, ApiErrorBody } from './errors';
+import {
+  type BBox,
+  type EventDetail,
+  EventDetailSchema,
+  type EventInput,
+  type EventList,
+  EventListSchema,
+  type Message,
+  MessageSchema,
+  type PublicEventDetail,
+  PublicEventDetailSchema,
+  type PublicEventList,
+  PublicEventListSchema,
+} from './events';
 import { type Me, MeSchema } from './me';
+import { type TimeWindow, timeWindowRange } from './time-window';
+import type { Vibe } from './vibes';
+
+const IdSchema = z.object({ id: z.string() });
+const TokenSchema = z.object({ token: z.string() });
+const MessagesSchema = z.object({ messages: z.array(MessageSchema) });
+
+export type BrowseQuery = { bbox: BBox; window: TimeWindow; vibe?: Vibe };
 
 export type ApiClient = {
   getMe(): Promise<Me>;
   deleteMe(): Promise<void>;
+  browsePublic(q: BrowseQuery): Promise<PublicEventList>;
+  getPublicEvent(id: string, k?: string): Promise<PublicEventDetail>;
+  browse(q: BrowseQuery): Promise<EventList>;
+  getEvent(id: string, k?: string): Promise<EventDetail>;
+  myEvents(): Promise<EventList>;
+  createEvent(input: EventInput): Promise<{ id: string }>;
+  updateEvent(id: string, input: EventInput): Promise<void>;
+  deleteEvent(id: string): Promise<void>;
+  duplicateEvent(id: string, startsAt: string): Promise<{ id: string }>;
+  join(id: string, k?: string): Promise<void>;
+  leave(id: string): Promise<void>;
+  enableLink(id: string): Promise<{ token: string }>;
+  disableLink(id: string): Promise<void>;
+  messages(id: string, before?: string): Promise<{ messages: Message[] }>;
+  sendMessage(id: string, body: string): Promise<Message>;
 };
 
 export type ApiClientOptions = {
@@ -14,16 +51,32 @@ export type ApiClientOptions = {
   fetch?: typeof fetch;
 };
 
+type RequestOptions = {
+  body?: unknown;
+  headers?: Record<string, string>;
+  /** false sends the call anonymously even when a token exists. */
+  auth?: boolean;
+};
+
 export function createApiClient(opts: ApiClientOptions): ApiClient {
   const base = opts.baseUrl.replace(/\/+$/, '');
 
-  async function request(method: string, path: string): Promise<Response> {
+  async function request(
+    method: string,
+    path: string,
+    o: RequestOptions = {},
+  ): Promise<Response> {
     const doFetch = opts.fetch ?? fetch;
-    const token = await opts.getToken();
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const token = o.auth === false ? null : await opts.getToken();
+    const headers: Record<string, string> = { Accept: 'application/json', ...o.headers };
     if (token) headers.Authorization = `Bearer ${token}`;
+    const init: RequestInit = { method, headers };
+    if (o.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(o.body);
+    }
 
-    const res = await doFetch(`${base}${path}`, { method, headers });
+    const res = await doFetch(`${base}${path}`, init);
     if (res.ok) return res;
 
     let parsed: ApiErrorBody | null = null;
@@ -51,12 +104,78 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     return result.data;
   }
 
+  function browseQs(q: BrowseQuery): string {
+    const { from, to } = timeWindowRange(q.window, new Date());
+    const p = new URLSearchParams({
+      minLat: String(q.bbox.minLat),
+      minLng: String(q.bbox.minLng),
+      maxLat: String(q.bbox.maxLat),
+      maxLng: String(q.bbox.maxLng),
+    });
+    if (from) p.set('from', from);
+    if (to) p.set('to', to);
+    if (q.vibe) p.set('vibe', q.vibe);
+    return `?${p.toString()}`;
+  }
+  const keyQs = (k?: string) => (k ? `?k=${encodeURIComponent(k)}` : '');
+  const ev = (id: string) => `/events/${encodeURIComponent(id)}`;
+
   return {
     async getMe() {
       return parse(await request('GET', '/me'), MeSchema);
     },
     async deleteMe() {
       await request('DELETE', '/me');
+    },
+    async browsePublic(q) {
+      const res = await request('GET', `/public/events${browseQs(q)}`, { auth: false });
+      return parse(res, PublicEventListSchema);
+    },
+    async getPublicEvent(id, k) {
+      const res = await request('GET', `/public/events/${encodeURIComponent(id)}${keyQs(k)}`, {
+        auth: false,
+      });
+      return parse(res, PublicEventDetailSchema);
+    },
+    async browse(q) {
+      return parse(await request('GET', `/events${browseQs(q)}`), EventListSchema);
+    },
+    async getEvent(id, k) {
+      return parse(await request('GET', `${ev(id)}${keyQs(k)}`), EventDetailSchema);
+    },
+    async myEvents() {
+      return parse(await request('GET', '/me/events'), EventListSchema);
+    },
+    async createEvent(input) {
+      return parse(await request('POST', '/events', { body: input }), IdSchema);
+    },
+    async updateEvent(id, input) {
+      await request('PATCH', ev(id), { body: input });
+    },
+    async deleteEvent(id) {
+      await request('DELETE', ev(id));
+    },
+    async duplicateEvent(id, startsAt) {
+      return parse(await request('POST', `${ev(id)}/duplicate`, { body: { startsAt } }), IdSchema);
+    },
+    async join(id, k) {
+      await request('POST', `${ev(id)}/join`, { body: k ? { k } : {} });
+    },
+    async leave(id) {
+      await request('DELETE', `${ev(id)}/join`);
+    },
+    async enableLink(id) {
+      return parse(await request('POST', `${ev(id)}/link`), TokenSchema);
+    },
+    async disableLink(id) {
+      await request('DELETE', `${ev(id)}/link`);
+    },
+    async messages(id, before) {
+      const qs = before ? `?before=${encodeURIComponent(before)}` : '';
+      return parse(await request('GET', `${ev(id)}/messages${qs}`), MessagesSchema);
+    },
+    async sendMessage(id, body) {
+      return parse(await request('POST', `${ev(id)}/messages`, { body: { body } }), MessageSchema);
     },
   };
 }
