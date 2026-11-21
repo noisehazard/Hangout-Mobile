@@ -96,7 +96,7 @@ describe('hangout chat', () => {
     expect((await call('get', '/v1/events/nope/messages', u.token)).status).toBe(404);
   });
 
-  it('pages: newest 50 ascending, `before` returns only older', async () => {
+  it('pages: newest 50 ascending, `before` is inclusive of the cursor', async () => {
     const { eventId } = await setup();
     const u = await createUser({ verified: true });
     await join(u, eventId);
@@ -114,6 +114,28 @@ describe('hangout chat', () => {
     const before = first.body.messages[0].createdAt as string;
     const older = await call('get', `/v1/events/${eventId}/messages?before=${encodeURIComponent(before)}`, u.token);
     expect(older.status).toBe(200);
-    expect(older.body.messages.map((m: { body: string }) => m.body)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
+    expect(older.body.messages.map((m: { body: string }) => m.body)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']);
+  });
+
+  it('inclusive cursor: a same-millisecond message across the page boundary is not skipped', async () => {
+    const { eventId } = await setup();
+    const u = await createUser({ verified: true });
+    await join(u, eventId);
+    await seedDb().asCaller(u.claims, async (tx) => {
+      await tx.execute(sql`
+        insert into public.messages (event_id, profile_id, body, created_at) values
+          (${eventId}::uuid, auth.uid(), 'A', timestamptz '2026-01-01 00:00:00.000100+00'),
+          (${eventId}::uuid, auth.uid(), 'B', timestamptz '2026-01-01 00:00:00.000900+00')`);
+      await tx.execute(sql`
+        insert into public.messages (event_id, profile_id, body, created_at)
+        select ${eventId}::uuid, auth.uid(), 'n' || g, timestamptz '2026-01-01 00:01:00+00' + g * interval '1 second'
+        from generate_series(1, 49) g`);
+    });
+    const first = await call('get', `/v1/events/${eventId}/messages`, u.token);
+    expect(first.body.messages).toHaveLength(50);
+    expect(first.body.messages[0].body).toBe('B');
+    const before = first.body.messages[0].createdAt as string;
+    const older = await call('get', `/v1/events/${eventId}/messages?before=${encodeURIComponent(before)}`, u.token);
+    expect(older.body.messages.map((m: { body: string }) => m.body)).toEqual(['A', 'B']);
   });
 });

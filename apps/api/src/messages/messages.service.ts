@@ -24,7 +24,11 @@ function toMessage(r: Row): Message {
 export class MessagesService {
   constructor(@Inject(DbService) private readonly db: DbService) {}
 
-  /** Newest 50 older than `before` (default now), oldest first. Row-level security hides what the caller may not see. */
+  /**
+   * Newest 50 at or before `before` (default now), oldest first. Row-level security hides what the caller may not see.
+   * Inclusive cursor: `createdAt` is millisecond-truncated but stored in microseconds, so the page repeats the cursor
+   * message and any others in the same millisecond; clients de-duplicate by id.
+   */
   async list(claims: Claims, eventId: string, before: unknown): Promise<{ messages: Message[] }> {
     let cutoff: string | null = null;
     if (before !== undefined) {
@@ -38,7 +42,7 @@ export class MessagesService {
         from public.messages m
         join public.profiles p on p.id = m.profile_id
         where m.event_id = ${eventId}::uuid
-          and m.created_at < coalesce(${cutoff}::timestamptz, now())
+          and date_trunc('milliseconds', m.created_at) <= coalesce(${cutoff}::timestamptz, now())
         order by m.created_at desc, m.id desc
         limit ${PAGE}`);
       return r.rows as Row[];
