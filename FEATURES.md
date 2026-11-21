@@ -103,6 +103,8 @@ Four bottom tabs: **Discover**, **Create**, **Friends**, **You**.
 - **Web account deletion** — `/delete-account` explains in-app deletion, then lets a user with a verified email sign in by emailed code (`signInWithOtp` with `shouldCreateUser: false`, then `verifyOtp`), confirm, and call `DELETE /v1/me`. Anonymous accounts can only be deleted in the app. Requires the Supabase Magic Link email template to contain `{{ .Token }}`.
 - **App shell** — `/app` is a placeholder ("Map coming soon") wrapped in `AppSession`, which signs the visitor in anonymously once. Public pages never mount it.
 
+- **API hangout writes** (`apps/api`, signed-in only): `POST /v1/events` (create), `PATCH /v1/events/:id` (edit), `DELETE /v1/events/:id`, `POST /v1/events/:id/join` (optional `{ k }` share-link token) and `DELETE /v1/events/:id/join` (leave), `POST /v1/events/:id/duplicate` (`{ startsAt }`), `POST` / `DELETE /v1/events/:id/link` (enable returns `{ token }`, disable revokes it). All go through the same RPCs as the app, so verification, bans, blocks and rate limits still apply and their messages pass through verbatim. A `photoUrl` must be a photo uploaded to this project's `event-photos` bucket.
+
 ## Not yet implemented (roadmap)
 
 - **Google sign-in release keys** — each signing key needs its own Android OAuth client in Google Cloud (debug + EAS release are different). Google config changes take minutes to propagate.

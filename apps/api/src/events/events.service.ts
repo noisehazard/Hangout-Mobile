@@ -1,13 +1,31 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { type EventCard, type EventDetail, type EventList, type Person } from '@hangout/shared';
+import { z } from 'zod';
+import {
+  type EventCard,
+  type EventDetail,
+  type EventInput,
+  EventInputSchema,
+  type EventList,
+  type Person,
+} from '@hangout/shared';
 import { parseAreaQuery } from '../common/area-query';
 import type { Claims } from '../auth/jwt-verifier';
+import { ENV, type Env } from '../config/env';
 import { type CallerTx, DbService } from '../db/db.service';
 import { bboxToCircle, distanceM } from './bbox';
 import { type EventRow, toEventCard, toEventDetail } from './events.mappers';
 
 const MAX_ROWS = 100;
+const BAD_PHOTO = 'Use a photo uploaded to Hangout';
+const JoinBodySchema = z.object({ k: z.uuid().optional() }).default({});
+const DuplicateBodySchema = z.object({ startsAt: z.iso.datetime({ offset: true }) });
+
+function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Invalid request body');
+  return r.data;
+}
 export const NOT_FOUND = 'This hangout is private or no longer exists';
 
 type AttendeeRow = { profile_id: string; handle: string | null; avatar_url: string | null };
@@ -35,7 +53,107 @@ async function toCards(tx: CallerTx, rows: EventRow[]): Promise<EventCard[]> {
 
 @Injectable()
 export class EventsService {
-  constructor(@Inject(DbService) private readonly db: DbService) {}
+  constructor(
+    @Inject(DbService) private readonly db: DbService,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
+
+  /** Parses an event body and checks `photoUrl` points at this project's event-photos bucket. */
+  private parseInput(body: unknown): EventInput {
+    const input = parseBody(EventInputSchema, body);
+    if (input.photoUrl !== null) {
+      const base = this.env.SUPABASE_URL.replace(/\/+$/, '');
+      if (!input.photoUrl.startsWith(`${base}/storage/v1/object/public/event-photos/`)) {
+        throw new BadRequestException(BAD_PHOTO);
+      }
+    }
+    return input;
+  }
+
+  async create(claims: Claims, body: unknown): Promise<string> {
+    const e = this.parseInput(body);
+    return this.db.asCaller(claims, async (tx) => {
+      const r = await tx.execute(sql`
+        select public.create_event(
+          p_title => ${e.title},
+          p_description => ${e.description},
+          p_theme => ${e.vibe},
+          p_lat => ${e.latitude}::double precision,
+          p_lng => ${e.longitude}::double precision,
+          p_open_to_strangers => true,
+          p_starts_at => ${e.startsAt}::timestamptz,
+          p_ends_at => ${e.endsAt}::timestamptz,
+          p_location_name => ${e.locationName},
+          p_photo_url => ${e.photoUrl},
+          p_location_precision => ${e.precision},
+          p_visibility => ${e.visibility}
+        ) as id`);
+      return (r.rows[0] as { id: string }).id;
+    });
+  }
+
+  async update(claims: Claims, id: string, body: unknown): Promise<void> {
+    const e = this.parseInput(body);
+    await this.db.asCaller(claims, (tx) =>
+      tx.execute(sql`
+        select public.update_event(
+          p_event_id => ${id}::uuid,
+          p_title => ${e.title},
+          p_description => ${e.description},
+          p_theme => ${e.vibe},
+          p_lat => ${e.latitude}::double precision,
+          p_lng => ${e.longitude}::double precision,
+          p_open_to_strangers => true,
+          p_starts_at => ${e.startsAt}::timestamptz,
+          p_ends_at => ${e.endsAt}::timestamptz,
+          p_location_name => ${e.locationName},
+          p_photo_url => ${e.photoUrl},
+          p_location_precision => ${e.precision},
+          p_visibility => ${e.visibility}
+        )`),
+    );
+  }
+
+  async remove(claims: Claims, id: string): Promise<void> {
+    await this.db.asCaller(claims, async (tx) => {
+      const r = await tx.execute(
+        sql`delete from public.events where id = ${id}::uuid and host_id = auth.uid() returning id`,
+      );
+      if (r.rows.length === 0) throw new NotFoundException(NOT_FOUND);
+    });
+  }
+
+  async join(claims: Claims, id: string, body: unknown): Promise<void> {
+    const { k } = parseBody(JoinBodySchema, body);
+    await this.db.asCaller(claims, (tx) =>
+      k
+        ? tx.execute(sql`select public.join_event_by_link(${id}::uuid, ${k}::uuid)`)
+        : tx.execute(sql`select public.join_event(${id}::uuid)`),
+    );
+  }
+
+  async leave(claims: Claims, id: string): Promise<void> {
+    await this.db.asCaller(claims, (tx) => tx.execute(sql`select public.leave_event(${id}::uuid)`));
+  }
+
+  async duplicate(claims: Claims, id: string, body: unknown): Promise<string> {
+    const { startsAt } = parseBody(DuplicateBodySchema, body);
+    return this.db.asCaller(claims, async (tx) => {
+      const r = await tx.execute(sql`select public.duplicate_event(${id}::uuid, ${startsAt}::timestamptz) as id`);
+      return (r.rows[0] as { id: string }).id;
+    });
+  }
+
+  async enableLink(claims: Claims, id: string): Promise<string> {
+    return this.db.asCaller(claims, async (tx) => {
+      const r = await tx.execute(sql`select public.enable_event_link(${id}::uuid) as token`);
+      return (r.rows[0] as { token: string }).token;
+    });
+  }
+
+  async disableLink(claims: Claims, id: string): Promise<void> {
+    await this.db.asCaller(claims, (tx) => tx.execute(sql`select public.disable_event_link(${id}::uuid)`));
+  }
 
   async discover(claims: Claims, query: Record<string, unknown>): Promise<EventList> {
     const { box: b, clamped, from, to, vibe } = parseAreaQuery(query);
