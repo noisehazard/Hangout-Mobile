@@ -17,8 +17,21 @@ const EnvSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean),
     ),
+  /** Number of reverse proxies in front of the API (Express trust proxy hop count). */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  /** Shared secret the Next.js server sends so the API trusts its forwarded client IP. */
+  SSR_FORWARD_SECRET: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : undefined))
+    .pipe(z.string().min(32).optional()),
+  PUBLIC_RATE_LIMIT: z.coerce.number().int().min(1).default(60),
+  PUBLIC_RATE_WINDOW_S: z.coerce.number().int().min(1).default(60),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
+
+/** DI token for the validated Env. */
+export const ENV = Symbol('ENV');
 
 export type Env = z.infer<typeof EnvSchema>;
 

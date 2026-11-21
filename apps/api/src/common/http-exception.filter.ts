@@ -16,6 +16,8 @@ function codeForStatus(status: number): ApiErrorCode {
       return 'not_found';
     case 413:
       return 'payload_too_large';
+    case 429:
+      return 'rate_limited';
     default:
       return status >= 500 ? 'internal' : 'bad_request';
   }

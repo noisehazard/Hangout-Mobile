@@ -7,6 +7,7 @@ export const BODY_LIMIT = '100kb';
 
 /** Shared by main.ts and tests. Create the app with `{ bodyParser: false }`. */
 export function configureApp(app: NestExpressApplication, env: Env): void {
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.enableCors({ origin: env.CORS_ORIGINS, credentials: false });
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
