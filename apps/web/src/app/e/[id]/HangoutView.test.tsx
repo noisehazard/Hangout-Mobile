@@ -118,6 +118,39 @@ describe('HangoutView signed out', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This hangout is full.');
   });
 
+  it('keeps a public-view join error and pending state when sign-in swaps in the signed-in view first', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<HangoutView id={ID} k="tok" initial={pub} />);
+    await user.click(screen.getByRole('button', { name: 'Sign in to join' }));
+
+    // The real flow: the sign-in lands (session flips, getEvent loads) before the queued join runs.
+    signedInAs(ME);
+    api.getEvent.mockResolvedValue(full());
+    rerender(<HangoutView id={ID} k="tok" initial={pub} />);
+    await screen.findByRole('group', { name: 'Host' });
+
+    let reject!: (e: unknown) => void;
+    api.join.mockReturnValue(new Promise((_, r) => (reject = r)));
+    const action = gate.mock.calls[0][0]();
+    const pending = await screen.findByRole('button', { name: 'Joining…' });
+    expect(pending).toBeDisabled();
+    expect(screen.queryByRole('button', { name: "I'm in!" })).toBeNull(); // no second join while it runs
+
+    reject(new ApiError('user_error', 'Your account is suspended', 400));
+    await action;
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your account is suspended');
+    expect(screen.getByRole('button', { name: "I'm in!" })).toBeEnabled();
+    expect(api.join).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a neutral label instead of "Sign in to join" while a signed-in view loads', () => {
+    signedInAs(ME);
+    api.getEvent.mockReturnValue(new Promise(() => {}));
+    render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(screen.queryByRole('button', { name: 'Sign in to join' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
+  });
+
   it('says the hangout is private or gone when the server found nothing', () => {
     render(<HangoutView id={ID} k={undefined} initial={null} />);
     expect(screen.getByText('This hangout is private or no longer exists')).toBeInTheDocument();
@@ -167,6 +200,28 @@ describe('HangoutView signed in', () => {
     );
     render(<HangoutView id={ID} k={undefined} initial={null} />);
     expect(await screen.findByText('This hangout is private or no longer exists')).toBeInTheDocument();
+  });
+
+  it('shows a signed-in load refusal other than 404 verbatim', async () => {
+    signedInAs(ME);
+    api.getEvent.mockRejectedValue(new ApiError('forbidden', 'You were removed from this hangout.', 403));
+    render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(await screen.findByText('You were removed from this hangout.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it("says it couldn't load when the signed-in load fails on the server", async () => {
+    signedInAs(ME);
+    api.getEvent.mockRejectedValue(new ApiError('internal', 'Request failed (503).', 503));
+    render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(await screen.findByText("Couldn't load this hangout. Try again.")).toBeInTheDocument();
+  });
+
+  it('names a verified business host in the signed-in view too', async () => {
+    signedInAs(ME);
+    api.getEvent.mockResolvedValue(full({ business: { name: 'Vinăria X', verified: true } }));
+    render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(await screen.findByText(/Vinăria X/)).toBeInTheDocument();
   });
 
   it('shows a join error verbatim', async () => {

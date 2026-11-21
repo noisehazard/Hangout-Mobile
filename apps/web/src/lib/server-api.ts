@@ -1,5 +1,7 @@
 // Server-only: the public hangout fetch behind /e/[id]'s server render. HANGOUT_SSR_SECRET has no NEXT_PUBLIC_
-// prefix, so it is never inlined into a browser bundle; this module is only imported from server components.
+// prefix, so it is never inlined into a browser bundle, and `server-only` fails the build if a client imports this.
+import 'server-only';
+
 import { type PublicEventDetail, PublicEventDetailSchema } from '@hangout/shared';
 
 /** The render must not wait on a sleeping or down API longer than this (Review Focus 3). */

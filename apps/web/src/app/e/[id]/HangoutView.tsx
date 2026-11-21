@@ -26,9 +26,12 @@ type Props = {
 };
 
 type Loaded<T> = { key: string; value: T | 'gone' | 'error' };
+/** The signed-in load: the event, 404 ('gone'), or why it failed (an API refusal verbatim, else null). */
+type DetailState = { key: string } & ({ event: EventDetail } | { gone: true } | { error: string | null });
 
 const GONE = 'This hangout is private or no longer exists';
 const isNotFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 400);
+const LOAD_FAILED = "Couldn't load this hangout. Try again.";
 
 function Gone() {
   return (
@@ -41,10 +44,10 @@ function Gone() {
   );
 }
 
-function LoadError({ onRetry }: { onRetry: () => void }) {
+function LoadError({ message = LOAD_FAILED, onRetry }: { message?: string; onRetry: () => void }) {
   return (
     <div className="hangout-state">
-      <p className="hangout-state-title">Couldn&apos;t load this hangout. Try again.</p>
+      <p className="hangout-state-title">{message}</p>
       <button type="button" className="btn btn-small" onClick={onRetry}>
         Retry
       </button>
@@ -96,12 +99,15 @@ function useToast(): [string | null, (message: string) => void] {
 
 type SignedInProps = {
   event: EventDetail;
-  k: string | undefined;
+  /** Shared with the public view, so a join started there keeps its pending state and error here. */
+  joining: boolean;
+  joinError: string | null;
+  onJoin: () => void;
   onChanged: () => void;
   onLinkChange: (token: string | null) => void;
 };
 
-function SignedInHangout({ event, k, onChanged, onLinkChange }: SignedInProps) {
+function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkChange }: SignedInProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
@@ -146,6 +152,7 @@ function SignedInHangout({ event, k, onChanged, onLinkChange }: SignedInProps) {
         <div className="hangout-main">
           <h1 className="hangout-title">{event.title}</h1>
           <VibeLine event={event} />
+          {event.business?.verified && <p className="hangout-business">✔ Hosted by {event.business.name}</p>}
           {event.visibility !== 'public' && (
             <p className="hangout-private">🔒 {event.visibility === 'friends' ? 'Friends only' : 'Invite only'}</p>
           )}
@@ -217,19 +224,22 @@ function SignedInHangout({ event, k, onChanged, onLinkChange }: SignedInProps) {
               <button
                 type="button"
                 className="btn hangout-cta"
-                disabled={busy}
-                onClick={() => act(() => api.join(event.id, k), "Couldn't join this hangout. Try again.")}
+                disabled={joining || busy}
+                onClick={() => {
+                  setError(null);
+                  onJoin();
+                }}
               >
-                {busy ? 'Joining…' : "I'm in!"}
+                {joining ? 'Joining…' : "I'm in!"}
               </button>
             ))}
           {event.isHost && <p className="hangout-note">You&apos;re hosting this one.</p>}
           <button type="button" className="btn-ghost hangout-cta" onClick={share}>
             Share
           </button>
-          {error && (
+          {(error ?? joinError) && (
             <p className="error hangout-error" role="alert">
-              {error}
+              {error ?? joinError}
             </p>
           )}
         </aside>
@@ -273,7 +283,7 @@ export function HangoutView({ id, k, initial }: Props) {
   // Signed-in view. `joined` covers the moment between a join from the public view and the session update.
   const [joined, setJoined] = useState(false);
   const [reload, setReload] = useState(0);
-  const [detail, setDetail] = useState<Loaded<EventDetail> | null>(null);
+  const [detail, setDetail] = useState<DetailState | null>(null);
   const wantDetail = signedIn || joined;
   const detailKey = wantDetail ? `${id}|${k ?? ''}|${reload}` : null;
 
@@ -281,54 +291,77 @@ export function HangoutView({ id, k, initial }: Props) {
     if (!detailKey) return;
     let live = true;
     api.getEvent(id, k).then(
-      (event) => live && setDetail({ key: detailKey, value: event }),
-      (e) => live && setDetail({ key: detailKey, value: isNotFound(e) ? 'gone' : 'error' }),
+      (event) => live && setDetail({ key: detailKey, event }),
+      (e) => {
+        if (!live) return;
+        // Only 404 means private or gone; other refusals are the API's own words.
+        if (e instanceof ApiError && e.status === 404) setDetail({ key: detailKey, gone: true });
+        else setDetail({ key: detailKey, error: e instanceof ApiError && e.status < 500 ? e.message : null });
+      },
     );
     return () => {
       live = false;
     };
   }, [detailKey, id, k]);
 
+  // One join for both views: a join queued from the public view usually runs after the signed-in view has
+  // replaced it (the sign-in lands first), so its pending state and error live here, shared by both.
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const joiningRef = useRef(false);
 
-  const joinFromPublic = () =>
-    requireAuth(async () => {
-      setJoining(true);
-      setJoinError(null);
-      try {
-        await api.join(id, k);
-        setJoined(true);
-        setReload((r) => r + 1);
-      } catch (e) {
-        setJoinError(errorMessage(e, "Couldn't join this hangout. Try again."));
-      } finally {
-        setJoining(false);
-      }
-    });
+  const join = async () => {
+    if (joiningRef.current) return; // one join at a time, whichever button started it
+    joiningRef.current = true;
+    setJoining(true);
+    setJoinError(null);
+    try {
+      await api.join(id, k);
+      setJoined(true);
+      setReload((r) => r + 1);
+    } catch (e) {
+      setJoinError(errorMessage(e, "Couldn't join this hangout. Try again."));
+    } finally {
+      joiningRef.current = false;
+      setJoining(false);
+    }
+  };
+  const joinFromPublic = () => requireAuth(join);
 
   if (wantDetail && detail) {
     const current = detail.key === detailKey;
-    if (typeof detail.value === 'object') {
+    if ('event' in detail) {
       // Shown while a reload (after join/leave) is in flight too, so the page doesn't flash.
       return (
         <SignedInHangout
-          event={detail.value}
-          k={k}
+          event={detail.event}
+          joining={joining}
+          joinError={joinError}
+          onJoin={() => void join()}
           onChanged={() => setReload((r) => r + 1)}
           onLinkChange={(token) =>
-            setDetail((d) => (d && typeof d.value === 'object' ? { ...d, value: { ...d.value, linkToken: token } } : d))
+            setDetail((d) => (d && 'event' in d ? { ...d, event: { ...d.event, linkToken: token } } : d))
           }
         />
       );
     }
-    if (current && detail.value === 'gone') return <Gone />;
-    if (current && detail.value === 'error') return <LoadError onRetry={() => setReload((r) => r + 1)} />;
+    if (current && 'gone' in detail) return <Gone />;
+    if (current && 'error' in detail) {
+      return <LoadError message={detail.error ?? undefined} onRetry={() => setReload((r) => r + 1)} />;
+    }
   }
   if (wantDetail && !pub) return <Skeleton />;
 
   if (!pub || needPublic) return <Skeleton />;
   if (pub.value === 'error') return <LoadError onRetry={() => setPublicAttempt((a) => a + 1)} />;
   if (pub.value === 'gone' || pub.value === null) return wantDetail ? <Skeleton /> : <Gone />;
-  return <PublicHangout event={pub.value} onJoin={joinFromPublic} joining={joining} error={joinError} />;
+  return (
+    <PublicHangout
+      event={pub.value}
+      onJoin={joinFromPublic}
+      joining={joining}
+      loadingSignedIn={wantDetail}
+      error={joinError}
+    />
+  );
 }

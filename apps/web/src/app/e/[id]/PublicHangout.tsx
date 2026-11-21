@@ -85,11 +85,13 @@ type Props = {
   event: PublicEventDetail;
   onJoin: () => void;
   joining: boolean;
+  /** Signed in and the full view is on its way: a neutral, disabled button instead of "Sign in to join". */
+  loadingSignedIn?: boolean;
   error: string | null;
 };
 
 /** The logged-out view: the hangout itself and no people (no host, attendees or chat), plus Sign in to join. */
-export function PublicHangout({ event, onJoin, joining, error }: Props) {
+export function PublicHangout({ event, onJoin, joining, loadingSignedIn = false, error }: Props) {
   return (
     <article className="hangout">
       <Hero event={event} />
@@ -114,8 +116,8 @@ export function PublicHangout({ event, onJoin, joining, error }: Props) {
             <EventWhen startsAt={event.startsAt} endsAt={event.endsAt} range />
           </p>
           <p className="hangout-card-going">{event.goingCount} going</p>
-          <button type="button" className="btn hangout-cta" onClick={onJoin} disabled={joining}>
-            {joining ? 'Joining…' : 'Sign in to join'}
+          <button type="button" className="btn hangout-cta" onClick={onJoin} disabled={joining || loadingSignedIn}>
+            {joining ? 'Joining…' : loadingSignedIn ? 'Loading…' : 'Sign in to join'}
           </button>
           {error && (
             <p className="error hangout-error" role="alert">
