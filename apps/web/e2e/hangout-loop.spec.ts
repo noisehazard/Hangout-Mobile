@@ -121,7 +121,7 @@ test('seed, find, sign in, join, chat, create', async ({ page }) => {
   // 7. Create a hangout, land on its page, and find its card on Discover.
   const title = `E2E hangout ${rand()}`;
   await page.goto('/create');
-  await page.getByLabel('Title').fill(title);
+  await page.getByLabel(/What.s happening/).fill(title);
   await page.getByRole('button', { name: /Coffee/ }).click();
   await page.getByRole('button', { name: 'Post hangout' }).click();
   await expect(page).toHaveURL(/\/e\/[0-9a-f-]{36}/);
