@@ -359,20 +359,58 @@ section 4 to that run.
   URGENT block). Either order is fine; re-running the fixed 0024 later is
   harmless. A SQL editor paste runs as one transaction, so a failure applies
   nothing.
-- Apply `0027_public_browse.sql` on live **after `0024` and `0026`** (it needs
-  0024's `fuzz_seed` and seed-based fuzz functions; it is independent of 0026 in
-  either order, but apply it last). It adds the website's logged-out readers
-  and also revokes `anon` from `nearby_events` / `get_event` / `my_events` /
-  `list_attendees`: until it is live, the public anon key alone lists every
-  public hangout in range with its host's id, handle and place name. Check:
-  `select has_function_privilege('anon', 'public.nearby_events(float8,float8,int)', 'execute');`
-  must be `false`.
-- If any file older than `0026` is ever re-run, re-run `0026` right after it, then
-  confirm `0027`'s grants still hold with the `has_function_privilege` check above.
-- Set `TRUST_PROXY_HOPS=1` on Render (one proxy in front of the API). Without it
-  the API sees Render's proxy IP for every visitor and the per-IP limit on the
-  public routes is shared by everyone; `SSR_FORWARD_SECRET` (Render) and
-  `HANGOUT_SSR_SECRET` (the website host) must be the same value.
+- Apply `0027_public_browse.sql` on live **after `0024` and `0026`. It requires
+  0026: apply it after 0026, never before or without it.** It needs 0024's
+  `fuzz_seed` and seed-based fuzz functions, and it relies on 0026 having revoked
+  INSERT on `event_attendees` and dropped the "join as self" policy: 0027 lets
+  attendees read a hangout's attendee list and chat, so without 0026 any signed-in
+  user could insert themselves as an attendee and open every friends-only and
+  invite-only hangout. 0027 checks this itself and stops with
+  `0027 needs 0026 applied first` (nothing is applied) if `authenticated` can still
+  insert into `event_attendees`. It adds the website's logged-out readers and
+  revokes `anon` from `nearby_events` / `get_event` / `get_event_by_link` /
+  `my_events` / `list_attendees` / `get_public_profile`: until it is live, the
+  public anon key alone lists every public hangout in range with its host's id,
+  handle and place name. It also makes `error_digest` service_role only, cuts an
+  attendee's access when the host blocks them, and keeps `invite_friend` on the
+  friend/invite check (attending alone doesn't let you invite).
+- **Phone app side effect of 0027:** the app's readers (`nearby_events`,
+  `get_event`, `my_events`, `list_attendees`, …) are no longer granted to `anon`.
+  The app always has a session (anonymous guests are `authenticated`), but in the
+  brief window at a fresh start before the anonymous sign-in finishes, or after a
+  sign-out before the new guest session exists, those reads now fail with
+  `42501` (permission denied) instead of returning data. The next load after the
+  session lands works; if users report a one-off error on first open, this is why.
+- **Re-running migrations:** re-running any migration older than `0027` means
+  re-running `0026` and then `0027` right after it, in that order (0026 redefines
+  `invite_friend`, and older files redefine the readers and grants 0027 changes).
+  Then run this check; it must return `true`:
+
+  ```sql
+  select
+    not has_function_privilege('anon', 'public.nearby_events(float8,float8,int)', 'execute')
+    and not has_function_privilege('anon', 'public.get_event(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.get_event_by_link(uuid,uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.my_events()', 'execute')
+    and not has_function_privilege('anon', 'public.list_attendees(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.get_public_profile(uuid)', 'execute')
+    and not has_function_privilege('anon', 'public.error_digest(timestamptz)', 'execute')
+    and not has_function_privilege('authenticated', 'public.error_digest(timestamptz)', 'execute')
+    and has_function_privilege('service_role', 'public.error_digest(timestamptz)', 'execute')
+    and pg_get_functiondef('public.can_access_event(uuid)'::regprocedure) like '%event_attendees%is_blocked_with%'
+    and pg_get_functiondef('public.invite_friend(uuid,uuid)'::regprocedure) like '%can_access_event_row%'
+    as migration_0027_ok;
+  ```
+
+  `false` means 0027 was reverted: re-run `0026` then `0027`.
+- Set `TRUST_PROXY_HOPS` on Render: **start with `1` and verify** by logging
+  `req.ip` once on Render and checking it is your own IP. A wrong value either
+  puts every visitor in one shared bucket (too low: the API sees Render's proxy
+  IP) or makes IPs spoofable (too high: the API trusts a client-sent
+  X-Forwarded-For entry). `SSR_FORWARD_SECRET` (Render) and `HANGOUT_SSR_SECRET`
+  (the website host) must be the same value. The website takes the visitor's IP
+  from Vercel's `x-vercel-forwarded-for` / `x-real-ip` first; if it is ever hosted
+  somewhere else, re-check which header that host guarantees.
 - **Keep-alive ping (go-live item):** Render's free tier sleeps the API after
   idle time, and `/e/[id]` gives up on a slow API after 3 s (it then loads in the
   browser). Point an uptime monitor at `GET /health` every few minutes so first

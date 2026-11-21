@@ -64,8 +64,9 @@ The app needs a Supabase project to talk to:
    **only as the full sequence, in order, through the latest file.** Many older files
    `create or replace` RPCs without `security definer`, so re-running any file older than
    `0026_write_hardening` on its own silently reverts 0026 and breaks creating, joining,
-   inviting and friending for everyone. If you ever re-run an older file, re-run 0026 right
-   after it.
+   inviting and friending for everyone. If you ever re-run a file older than `0027`, re-run
+   `0026` and then `0027` right after it, in that order, and run the `migration_0027_ok`
+   check in `LAUNCH-CHECKLIST.md` §6. `0027` requires `0026`; it refuses to run without it.
 4. Create a `.env` in `apps/mobile/` with your project's values (the **publishable/anon**
    key — never the secret key):
 
