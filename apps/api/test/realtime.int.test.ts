@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { sql } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LOCAL_SUPABASE_URL } from './helpers/local-env';
 import { TRUE_POINT } from './helpers/privacy';
 import {
@@ -38,13 +38,16 @@ async function realtimeUp(): Promise<boolean> {
   }
 }
 
-const up = await realtimeUp();
-if (!up) {
-  console.warn(
-    'SKIPPING realtime.int.test.ts: Supabase Realtime is not reachable at http://127.0.0.1:54321. ' +
-      'Start the local stack without excluding realtime (see scripts/local-db.md).',
-  );
-}
+let up = false;
+beforeAll(async () => {
+  up = await realtimeUp();
+  if (!up) {
+    console.warn(
+      'SKIPPING realtime.int.test.ts: Supabase Realtime is not reachable at http://127.0.0.1:54321. ' +
+        'Start the local stack without excluding realtime (see scripts/local-db.md).',
+    );
+  }
+});
 
 type Row = { id: string; event_id: string; body: string };
 const clients: SupabaseClient[] = [];
@@ -96,8 +99,9 @@ afterAll(async () => {
   await closeSeed();
 });
 
-describe.skipIf(!up)('chat over Realtime', () => {
-  it('an attendee receives an insert into their hangout', async () => {
+describe('chat over Realtime', () => {
+  it('an attendee receives an insert into their hangout', async (ctx) => {
+    if (!up) ctx.skip();
     const host = await createUser({ verified: true });
     const guest = await createUser({ verified: true });
     const { id: eventId } = await createEvent(host, { visibility: 'public', precision: 'exact', ...TRUE_POINT });
@@ -111,7 +115,8 @@ describe.skipIf(!up)('chat over Realtime', () => {
     expect(got.map((r) => r.body)).toEqual(['hello from a friend']);
   });
 
-  it("someone who can't access a private hangout receives nothing", async () => {
+  it("someone who can't access a private hangout receives nothing", async (ctx) => {
+    if (!up) ctx.skip();
     const host = await createUser({ verified: true });
     const member = await createUser({ verified: true });
     const outsider = await createUser({ verified: true });

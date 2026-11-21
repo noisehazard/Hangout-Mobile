@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
+import { Pool } from 'pg';
 
 import { latestCode } from './mailpit';
 
@@ -35,21 +36,30 @@ async function auth(path: string, key: 'anon' | 'service_role', body: unknown, m
   return text ? (JSON.parse(text) as Record<string, unknown>) : {};
 }
 
-const userIds: string[] = [];
-
 /** A verified host created through the local Auth admin API; returns its access token. */
 async function seedHost(): Promise<{ id: string; token: string }> {
   const email = `e2e-host-${rand()}@example.test`;
   const password = `pw-${randomBytes(12).toString('hex')}`;
   const created = await auth('/admin/users', 'service_role', { email, password, email_confirm: true });
-  userIds.push(created.id as string);
   const session = await auth('/token?grant_type=password', 'anon', { email, password });
   return { id: created.id as string, token: session.access_token as string };
 }
 
+/*
+ * The local Auth admin API cannot list users here ("Database error finding users"), so cleanup goes straight
+ * to the local database as the superuser: every `e2e-...@example.test` user (this run's host and signed-in
+ * visitor, plus leftovers from earlier crashed runs). Deleting an auth user cascades to its profile, hangouts
+ * and messages.
+ */
+const LOCAL_SUPERUSER_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
 test.afterAll(async () => {
-  // Deleting a user cascades to their profile, hangouts and messages.
-  for (const id of userIds) await auth(`/admin/users/${id}`, 'service_role', undefined, 'DELETE').catch(() => undefined);
+  const db = new Pool({ connectionString: LOCAL_SUPERUSER_URL, max: 1 });
+  try {
+    await db.query("delete from auth.users where email like 'e2e-%@example.test'");
+  } finally {
+    await db.end();
+  }
 });
 
 test('seed, find, sign in, join, chat, create', async ({ page }) => {

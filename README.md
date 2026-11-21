@@ -114,7 +114,8 @@ npm run e2e -w @hangout/web
 
 It seeds a hangout as a verified user, finds it logged out, signs in with the emailed code,
 joins, chats, creates a hangout on `/create` and finds its card on Discover, then deletes
-the users it made. It reuses dev servers that are already running and starts them only if
+the users it made (the seeded host, the browser-signed-in user, and any leftover
+`e2e-*@example.test` users from crashed runs). It reuses dev servers that are already running and starts them only if
 absent. The Playwright version is pinned to the one whose Chromium is already installed; set
 `PLAYWRIGHT_BROWSERS_PATH` to keep the browser download off a full system drive, and run
 `npx playwright install chromium` once if it is missing.
