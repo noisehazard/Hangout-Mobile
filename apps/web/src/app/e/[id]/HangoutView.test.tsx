@@ -257,6 +257,39 @@ describe('HangoutView signed in', () => {
     expect(await screen.findByRole('button', { name: "I'm in!" })).toBeInTheDocument();
   });
 
+  it('drops back to the public view with no people after signing out, even after joining', async () => {
+    const user = userEvent.setup();
+    signedInAs(ME);
+    api.getEvent.mockResolvedValueOnce(full()).mockResolvedValue(full({ isGoing: true, goingCount: 6 }));
+    api.join.mockResolvedValue(undefined);
+    const { container, rerender } = render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    await user.click(await screen.findByRole('button', { name: "I'm in!" }));
+    expect(await screen.findByRole('button', { name: 'Leave' })).toBeInTheDocument();
+
+    signedOut();
+    rerender(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(await screen.findByText("Host, who's going and the chat show after you sign in")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/@|maria|ion|Hosted by|Parcul Valea Morilor/i);
+    expect(screen.queryByRole('region', { name: "Who's going" })).toBeNull();
+    expect(container.querySelector('[data-slot="chat"]')).toBeNull();
+  });
+
+  it("never shows one account's signed-in view to the next", async () => {
+    signedInAs(ME);
+    api.getEvent.mockResolvedValueOnce(full({ locationName: 'First account place' }));
+    const { rerender } = render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(await screen.findByText(/First account place/)).toBeInTheDocument();
+
+    let resolve!: (e: EventDetail) => void;
+    api.getEvent.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    signedInAs(HOST);
+    rerender(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(screen.queryByText(/First account place/)).toBeNull();
+    resolve(full({ isHost: true }));
+    expect(await screen.findByText("You're hosting this one.")).toBeInTheDocument();
+    expect(api.getEvent).toHaveBeenCalledTimes(2);
+  });
+
   it('shares with the link token on this origin and says "Link copied"', async () => {
     const user = userEvent.setup();
     signedInAs(HOST);

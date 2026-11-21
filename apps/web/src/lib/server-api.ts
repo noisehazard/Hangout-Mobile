@@ -9,10 +9,17 @@ export const SSR_TIMEOUT_MS = 3000;
 
 const TIMED_OUT = Symbol('timed out');
 
-/** The visitor's IP: the first X-Forwarded-For entry (the proxy in front of Next appends the rest). */
+/**
+ * The visitor's IP, as seen by the platform in front of Next.
+ *
+ * Assumes the web app runs on Vercel: Vercel's edge sets `x-vercel-forwarded-for` and `x-real-ip` itself and
+ * overwrites any value the client sent, while the first X-Forwarded-For entry is whatever the client claimed.
+ * So the Vercel headers win, and XFF is only a fallback (local dev, other hosts). If the web app moves off
+ * Vercel, re-check which header that platform guarantees, or the API's per-IP limit becomes spoofable.
+ */
 export function clientIpFrom(headers: Headers): string | null {
-  const first = headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  return first || null;
+  const firstOf = (name: string) => headers.get(name)?.split(',')[0]?.trim() || null;
+  return firstOf('x-vercel-forwarded-for') ?? firstOf('x-real-ip') ?? firstOf('x-forwarded-for');
 }
 
 /**

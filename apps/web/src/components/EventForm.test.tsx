@@ -161,6 +161,20 @@ describe('EventForm', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2);
   });
 
+  it('stays disabled after a successful submit, so a second click cannot post a duplicate', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(<EventForm initial={initial} onSubmit={onSubmit} />);
+
+    await user.click(submitButton());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    const button = await screen.findByRole('button', { name: 'Saving…' });
+    expect(button).toBeDisabled();
+    await user.click(button);
+    fireEvent.submit(container.querySelector('form')!);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to a friendly message when the API is down', async () => {
     const user = userEvent.setup();
     render(<EventForm initial={initial} onSubmit={vi.fn().mockRejectedValue(new ApiError('internal', 'Request failed (503).', 503))} />);

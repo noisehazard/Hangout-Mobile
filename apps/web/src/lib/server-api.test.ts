@@ -108,6 +108,15 @@ describe('fetchPublicEvent', () => {
 });
 
 describe('clientIpFrom', () => {
+  it('prefers x-vercel-forwarded-for, then x-real-ip, then the first X-Forwarded-For entry', () => {
+    const xff = { 'x-forwarded-for': '198.51.100.9, 203.0.113.7' };
+    expect(
+      clientIpFrom(new Headers({ ...xff, 'x-real-ip': '192.0.2.4', 'x-vercel-forwarded-for': ' 203.0.113.50 , 10.0.0.1' })),
+    ).toBe('203.0.113.50');
+    expect(clientIpFrom(new Headers({ ...xff, 'x-real-ip': ' 192.0.2.4 ' }))).toBe('192.0.2.4');
+    expect(clientIpFrom(new Headers({ ...xff, 'x-vercel-forwarded-for': ' ', 'x-real-ip': '' }))).toBe('198.51.100.9');
+  });
+
   it('takes the first X-Forwarded-For entry', () => {
     expect(clientIpFrom(new Headers({ 'x-forwarded-for': ' 203.0.113.7 , 10.0.0.1' }))).toBe('203.0.113.7');
     expect(clientIpFrom(new Headers())).toBeNull();

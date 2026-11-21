@@ -143,9 +143,10 @@ export function EventForm({ initial, onSubmit }: Props) {
     setSubmitting(true);
     try {
       await onSubmit(parsed.data);
+      // Stay disabled after success: the page navigates away, and a second click before it does would post a
+      // duplicate hangout.
     } catch (err) {
       setError(errorMessage(err, "Couldn't save your hangout. Try again."));
-    } finally {
       setSubmitting(false);
     }
   }

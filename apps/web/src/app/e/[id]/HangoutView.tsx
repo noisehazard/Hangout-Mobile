@@ -261,6 +261,7 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
 export function HangoutView({ id, k, initial }: Props) {
   const { session } = useSession();
   const signedIn = !!session && !session.user.is_anonymous;
+  const userId = session?.user.id ?? null;
   const requireAuth = useRequireAuth();
 
   // Public view: the server's result, or a browser load when the server gave up ('unavailable').
@@ -288,7 +289,8 @@ export function HangoutView({ id, k, initial }: Props) {
   const [reload, setReload] = useState(0);
   const [detail, setDetail] = useState<DetailState | null>(null);
   const wantDetail = signedIn || joined;
-  const detailKey = wantDetail ? `${id}|${k ?? ''}|${reload}` : null;
+  // Keyed by account too, so a new account always loads its own view.
+  const detailKey = wantDetail ? `${userId ?? ''}|${id}|${k ?? ''}|${reload}` : null;
 
   useEffect(() => {
     if (!detailKey) return;
@@ -312,6 +314,16 @@ export function HangoutView({ id, k, initial }: Props) {
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const joiningRef = useRef(false);
+
+  // Signing out (or into another account) drops everything the last account saw: host, attendees, chat and the
+  // exact place must not stay on screen. Reset during render, so the old view never paints for the new account.
+  const [viewer, setViewer] = useState(userId);
+  if (viewer !== userId) {
+    setViewer(userId);
+    setJoined(false);
+    setDetail(null);
+    setJoinError(null);
+  }
 
   const join = async () => {
     if (joiningRef.current) return; // one join at a time, whichever button started it
