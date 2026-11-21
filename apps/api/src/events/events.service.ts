@@ -21,6 +21,15 @@ const BAD_PHOTO = 'Use a photo uploaded to Hangout';
 const JoinBodySchema = z.object({ k: z.uuid().optional() }).default({});
 const DuplicateBodySchema = z.object({ startsAt: z.iso.datetime({ offset: true }) });
 
+/** Spaces and control characters (the URL parser silently strips tabs and newlines). */
+function hasControlOrSpace(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c <= 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}
+
 function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
   if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Invalid request body');
@@ -60,6 +69,9 @@ export class EventsService {
 
   /** Parses an event body and checks `photoUrl` points at this project's event-photos bucket. */
   private parseInput(body: unknown): EventInput {
+    // The schema's URL parsing trims and strips tabs/newlines, so look at the raw value first.
+    const rawPhoto = (body as { photoUrl?: unknown } | null)?.photoUrl;
+    if (typeof rawPhoto === 'string' && hasControlOrSpace(rawPhoto)) throw new BadRequestException(BAD_PHOTO);
     const input = parseBody(EventInputSchema, body);
     if (input.photoUrl !== null) {
       const href = this.photoHref(input.photoUrl);
@@ -74,6 +86,7 @@ export class EventsService {
    * else null. Checked on the raw string, because `new URL()` would silently resolve `..`.
    */
   private photoHref(raw: string): string | null {
+    if (hasControlOrSpace(raw)) return null;
     let origin: string;
     let url: URL;
     try {
@@ -95,7 +108,8 @@ export class EventsService {
     const prefix = '/storage/v1/object/public/event-photos/';
     const decoded = segments.join('/');
     if (!decoded.startsWith(prefix) || decoded.length === prefix.length) return null;
-    return url.href;
+    // The stored value must be exactly what was validated.
+    return url.href === raw ? url.href : null;
   }
 
   async create(claims: Claims, body: unknown): Promise<string> {
