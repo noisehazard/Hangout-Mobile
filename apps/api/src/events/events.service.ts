@@ -62,12 +62,40 @@ export class EventsService {
   private parseInput(body: unknown): EventInput {
     const input = parseBody(EventInputSchema, body);
     if (input.photoUrl !== null) {
-      const base = this.env.SUPABASE_URL.replace(/\/+$/, '');
-      if (!input.photoUrl.startsWith(`${base}/storage/v1/object/public/event-photos/`)) {
-        throw new BadRequestException(BAD_PHOTO);
-      }
+      const href = this.photoHref(input.photoUrl);
+      if (!href) throw new BadRequestException(BAD_PHOTO);
+      return { ...input, photoUrl: href };
     }
     return input;
+  }
+
+  /**
+   * The photo's normalized URL if it is a plain file under this project's event-photos bucket,
+   * else null. Checked on the raw string, because `new URL()` would silently resolve `..`.
+   */
+  private photoHref(raw: string): string | null {
+    let origin: string;
+    let url: URL;
+    try {
+      origin = new URL(this.env.SUPABASE_URL).origin;
+      url = new URL(raw);
+    } catch {
+      return null;
+    }
+    if (url.origin !== origin || !raw.startsWith(`${origin}/`)) return null;
+    const path = raw.slice(origin.length);
+    if (/[\\?#]|%2f|%5c/i.test(path)) return null;
+    let segments: string[];
+    try {
+      segments = path.split('/').map((p) => decodeURIComponent(p));
+    } catch {
+      return null;
+    }
+    if (segments.some((p) => p === '.' || p === '..' || p.includes('/') || p.includes('\\'))) return null;
+    const prefix = '/storage/v1/object/public/event-photos/';
+    const decoded = segments.join('/');
+    if (!decoded.startsWith(prefix) || decoded.length === prefix.length) return null;
+    return url.href;
   }
 
   async create(claims: Claims, body: unknown): Promise<string> {
@@ -94,8 +122,13 @@ export class EventsService {
 
   async update(claims: Claims, id: string, body: unknown): Promise<void> {
     const e = this.parseInput(body);
-    await this.db.asCaller(claims, (tx) =>
-      tx.execute(sql`
+    await this.db.asCaller(claims, async (tx) => {
+      // update_event silently affects zero rows for a non-host, so check ownership first.
+      const own = await tx.execute(
+        sql`select 1 from public.events where id = ${id}::uuid and host_id = auth.uid()`,
+      );
+      if (own.rows.length === 0) throw new NotFoundException(NOT_FOUND);
+      await tx.execute(sql`
         select public.update_event(
           p_event_id => ${id}::uuid,
           p_title => ${e.title},
@@ -110,8 +143,8 @@ export class EventsService {
           p_photo_url => ${e.photoUrl},
           p_location_precision => ${e.precision},
           p_visibility => ${e.visibility}
-        )`),
-    );
+        )`);
+    });
   }
 
   async remove(claims: Claims, id: string): Promise<void> {

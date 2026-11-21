@@ -99,6 +99,55 @@ describe('hangout writes', () => {
     expect((await call('patch', `/v1/events/${ev.id}`, host.token).send(bad)).status).toBe(400);
   });
 
+  it('rejects photoUrl traversal, backslash, other host and query forms; accepts a valid one', async () => {
+    const host = await createUser({ verified: true });
+    const bucket = photoBase;
+    const root = bucket.slice(0, bucket.indexOf('/storage/'));
+    const bad = [
+      `${bucket}../avatars/x.jpg`,
+      `${bucket}%2e%2e/avatars/x.jpg`,
+      `${bucket}%2E%2E/avatars/x.jpg`,
+      `${bucket}..%2favatars/x.jpg`,
+      `${bucket}..\\avatars\\x.jpg`,
+      `${bucket}a.jpg?x=1`,
+      `${bucket}a.jpg#f`,
+      `${bucket}`,
+      `http://evil.example/storage/v1/object/public/event-photos/a.jpg`,
+      `${root}.evil.example/storage/v1/object/public/event-photos/a.jpg`,
+    ];
+    for (const photoUrl of bad) {
+      const res = await call('post', '/v1/events', host.token).send(input({ photoUrl }));
+      expect(res.status, photoUrl).toBe(400);
+    }
+    const ok = await call('post', '/v1/events', host.token).send(input({ photoUrl: `${bucket}u/a%20b.jpg` }));
+    expect(ok.status).toBe(201);
+  });
+
+  it('PATCH by a non-host or on an unknown id is 404 and changes nothing', async () => {
+    const host = await createUser({ verified: true });
+    const other = await createUser({ verified: true });
+    const created = await call('post', '/v1/events', host.token).send(input({ title: 'Mine' }));
+    const id = created.body.id as string;
+    const res = await call('patch', `/v1/events/${id}`, other.token).send(input({ title: 'Hijacked' }));
+    expect(res.status).toBe(404);
+    expect((await call('get', `/v1/events/${id}`, host.token)).body.title).toBe('Mine');
+    const ghost = await call('patch', '/v1/events/00000000-0000-4000-8000-000000000000', host.token).send(input());
+    expect(ghost.status).toBe(404);
+  });
+
+  it('duplicate and link-enable on another host event are refused', async () => {
+    const host = await createUser({ verified: true });
+    const other = await createUser({ verified: true });
+    const ev = await createEvent(host, { visibility: 'private', precision: 'exact', ...at });
+    const startsAt = new Date(Date.now() + 86400_000).toISOString();
+    const dup = await call('post', `/v1/events/${ev.id}/duplicate`, other.token).send({ startsAt });
+    expect(dup.status).toBeGreaterThanOrEqual(400);
+    expect(dup.status).toBeLessThan(500);
+    const link = await call('post', `/v1/events/${ev.id}/link`, other.token);
+    expect(link.status).toBeGreaterThanOrEqual(400);
+    expect(link.status).toBeLessThan(500);
+  });
+
   it('a banned user cannot join', async () => {
     const host = await createUser({ verified: true });
     const guest = await createUser({ verified: true });
