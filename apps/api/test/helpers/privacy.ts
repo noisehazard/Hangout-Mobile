@@ -57,6 +57,22 @@ export function expectFuzzed(row: Row): void {
   }
 }
 
+/**
+ * Like expectFuzzed, for rows that have no `approximate` flag because they are always fuzzed
+ * (the logged-out readers): the point is moved, but not far, and no field carries the true one.
+ */
+export function expectFuzzedPoint(row: Row, truth: { lat: number; lng: number } = TRUE_POINT): void {
+  const d = distanceM(pointOf(row), truth);
+  expect(d).toBeGreaterThan(1);
+  expect(d).toBeLessThan(600);
+  for (const [key, value] of Object.entries(row)) {
+    const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+    if (Number.isNaN(n)) continue;
+    expect(Math.abs(n - truth.lat), `field ${key} carries the exact latitude`).toBeGreaterThan(1e-6);
+    expect(Math.abs(n - truth.lng), `field ${key} carries the exact longitude`).toBeGreaterThan(1e-6);
+  }
+}
+
 export function expectExact(row: Row): void {
   expect(distanceM(pointOf(row), TRUE_POINT)).toBeLessThan(0.01);
   expect(row.approximate).toBe(false);

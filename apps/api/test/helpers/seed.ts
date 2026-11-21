@@ -143,30 +143,71 @@ export async function createUser(opts: {
 
 export async function createEvent(
   host: SeededUser,
-  opts: { visibility: 'public' | 'friends' | 'private'; precision: 'exact' | 'approximate'; lat: number; lng: number },
+  opts: {
+    visibility: 'public' | 'friends' | 'private';
+    precision: 'exact' | 'approximate';
+    lat: number;
+    lng: number;
+    theme?: string | null;
+    photoUrl?: string | null;
+    startsAt?: Date;
+    endsAt?: Date;
+    locationName?: string | null;
+  },
 ): Promise<{ id: string }> {
-  const startsAt = new Date(Date.now() - 60_000).toISOString();
-  const endsAt = new Date(Date.now() + 3 * 3600_000).toISOString();
+  const startsAt = (opts.startsAt ?? new Date(Date.now() - 60_000)).toISOString();
+  const endsAt = (opts.endsAt ?? new Date(Date.now() + 3 * 3600_000)).toISOString();
   const precision = opts.precision === 'approximate' ? 'approx' : 'exact';
   const id = await seedDb().asCaller(host.claims, async (tx) => {
     const r = await tx.execute(sql`
       select public.create_event(
         p_title => ${`Test hangout ${randomTag()}`},
         p_description => '',
-        p_theme => null,
+        p_theme => ${opts.theme ?? null},
         p_lat => ${opts.lat}::double precision,
         p_lng => ${opts.lng}::double precision,
         p_open_to_strangers => true,
         p_starts_at => ${startsAt}::timestamptz,
         p_ends_at => ${endsAt}::timestamptz,
-        p_location_name => null,
-        p_photo_url => null,
+        p_location_name => ${opts.locationName ?? null},
+        p_photo_url => ${opts.photoUrl ?? null},
         p_location_precision => ${precision},
         p_visibility => ${opts.visibility}
       ) as id`);
     return (r.rows[0] as { id: string }).id;
   });
   return { id };
+}
+
+/**
+ * Inserts `count` public hangouts for `host` straight into the table as the superuser (skipping
+ * create_event's rate limit), for tests that need many rows quickly.
+ */
+export async function insertPublicEvents(
+  host: SeededUser,
+  count: number,
+  at: { lat: number; lng: number },
+): Promise<void> {
+  await su().query(
+    `insert into public.events (host_id, title, location, starts_at, ends_at, visibility)
+     select $1, 'Bulk hangout ' || g, ST_SetSRID(ST_MakePoint($3, $2), 4326)::geography,
+            now() - interval '1 minute', now() + interval '3 hours', 'public'
+     from generate_series(1, $4::int) g`,
+    [host.id, at.lat, at.lng, count],
+  );
+}
+
+/** The host turns on the event's share link; returns the new token. */
+export async function enableLink(host: SeededUser, eventId: string): Promise<string> {
+  return seedDb().asCaller(host.claims, async (tx) => {
+    const r = await tx.execute(sql`select public.enable_event_link(p_event_id => ${eventId}::uuid) as token`);
+    return (r.rows[0] as { token: string }).token;
+  });
+}
+
+/** The host turns the event's share link off. */
+export async function disableLink(host: SeededUser, eventId: string): Promise<void> {
+  await seedDb().asCaller(host.claims, (tx) => tx.execute(sql`select public.disable_event_link(p_event_id => ${eventId}::uuid)`));
 }
 
 /** `a` sends a friend request by handle, `b` accepts it. */

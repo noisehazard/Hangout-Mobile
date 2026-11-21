@@ -1,0 +1,143 @@
+-- 0027: the logged-out readers for the website.
+--
+-- A visitor without an account may learn that a hangout exists, roughly where,
+-- and when. Nothing about people. These two functions are the only reads the
+-- `anon` role gets, and neither may ever return:
+--   * host or attendee ids, handles or avatars (no profile columns at all)
+--   * location_name
+--   * link_token or fuzz_seed
+--   * the exact point: the point is ALWAYS fuzzed, whatever location_precision
+--     says, because "exact" means "exact for people who joined", and a stranger
+--     never has
+--   * friends_going / approximate / open_to_strangers (meaningless or
+--     person-derived for a stranger)
+-- `business` is reserved for business listings and is always null for now.
+--
+-- browse_events  — public hangouts whose fuzzed point lies in a map box.
+-- get_event_public — one hangout: public ones by id; friends/private ones only
+--                    with the event's current share-link token.
+--
+-- Both are SECURITY DEFINER (anon has no grant on `events` at all) so the WHERE
+-- clauses below ARE the access control. Both skip ended hangouts and hangouts
+-- whose host is banned, and, when the caller is signed in, hangouts of anyone
+-- they have a block with.
+--
+-- Also: anon could execute the signed-in readers. With auth.uid() null,
+-- nearby_events returned every public hangout in range together with host_id,
+-- host_handle and location_name, so the anon API key alone listed who hosts
+-- what. The phone app always has a session (anonymous sign-ins are role
+-- `authenticated`), so revoking anon loses nothing.
+--
+-- Independent of 0026 in either order: it only creates functions and changes
+-- function grants.
+
+-- ---------------------------------------------------------------------------
+-- browse_events
+--
+-- plpgsql rather than sql only so it can reject an inverted box. The box test
+-- and the distance order both use the fuzzed point, so probing box edges or
+-- ranking can't narrow down the true one.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.browse_events(
+  p_min_lat double precision, p_min_lng double precision,
+  p_max_lat double precision, p_max_lng double precision,
+  p_from timestamptz default null, p_to timestamptz default null,
+  p_vibe text default null
+)
+returns table (
+  id uuid, title text, theme text, photo_url text,
+  latitude double precision, longitude double precision,
+  starts_at timestamptz, ends_at timestamptz,
+  attendee_count bigint, business jsonb
+)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  if p_min_lat is null or p_min_lng is null or p_max_lat is null or p_max_lng is null
+     or p_min_lat > p_max_lat or p_min_lng > p_max_lng then
+    raise exception 'Invalid area';
+  end if;
+
+  return query
+  with base as (
+    select e.id, e.title, e.theme, e.photo_url, e.starts_at, e.ends_at,
+           public.fuzz_lat(e.fuzz_seed, ST_Y(e.location::geometry)) as flat,
+           public.fuzz_lng(e.fuzz_seed, ST_Y(e.location::geometry), ST_X(e.location::geometry)) as flng
+    from public.events e
+    join public.profiles p on p.id = e.host_id
+    where e.visibility = 'public'
+      and e.ends_at > now()
+      and not p.banned
+      and (auth.uid() is null or not public.is_blocked_with(e.host_id))
+      and (p_from is null or e.ends_at > p_from)
+      and (p_to is null or e.starts_at < p_to)
+      and (p_vibe is null or e.theme = p_vibe)
+  )
+  select b.id, b.title, b.theme, b.photo_url, b.flat, b.flng, b.starts_at, b.ends_at,
+         (select count(*) from public.event_attendees a where a.event_id = b.id),
+         null::jsonb
+  from base b
+  where ST_Intersects(ST_SetSRID(ST_MakePoint(b.flng, b.flat), 4326),
+                      ST_MakeEnvelope(p_min_lng, p_min_lat, p_max_lng, p_max_lat, 4326))
+  order by (b.starts_at > now()), b.starts_at,
+           ST_Distance(ST_SetSRID(ST_MakePoint(b.flng, b.flat), 4326)::geography,
+                       ST_SetSRID(ST_MakePoint((p_min_lng + p_max_lng) / 2,
+                                               (p_min_lat + p_max_lat) / 2), 4326)::geography)
+  limit 100;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- get_event_public
+--
+-- The token must equal the event's CURRENT link_token: disabling the link sets
+-- it to null and re-enabling mints a new one, so an old link stops working.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.get_event_public(p_event_id uuid, p_token uuid default null)
+returns table (
+  id uuid, title text, description text, theme text, photo_url text,
+  latitude double precision, longitude double precision,
+  starts_at timestamptz, ends_at timestamptz,
+  attendee_count bigint, visibility text, business jsonb
+)
+language sql stable security definer set search_path = public as $$
+  select e.id, e.title, e.description, e.theme, e.photo_url,
+         public.fuzz_lat(e.fuzz_seed, ST_Y(e.location::geometry)),
+         public.fuzz_lng(e.fuzz_seed, ST_Y(e.location::geometry), ST_X(e.location::geometry)),
+         e.starts_at, e.ends_at,
+         (select count(*) from public.event_attendees a where a.event_id = e.id),
+         e.visibility,
+         null::jsonb
+  from public.events e
+  join public.profiles p on p.id = e.host_id
+  where e.id = p_event_id
+    and e.ends_at > now()
+    and not p.banned
+    and (auth.uid() is null or not public.is_blocked_with(e.host_id))
+    and (e.visibility = 'public'
+         or (p_token is not null and e.link_token is not null and e.link_token = p_token));
+$$;
+
+revoke all on function public.browse_events(double precision, double precision, double precision,
+  double precision, timestamptz, timestamptz, text) from public;
+revoke all on function public.get_event_public(uuid, uuid) from public;
+grant execute on function public.browse_events(double precision, double precision, double precision,
+  double precision, timestamptz, timestamptz, text) to anon, authenticated;
+grant execute on function public.get_event_public(uuid, uuid) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- The signed-in readers are for signed-in callers only.
+-- ---------------------------------------------------------------------------
+
+revoke all on function public.nearby_events(double precision, double precision, integer) from public, anon;
+revoke all on function public.get_event(uuid) from public, anon;
+revoke all on function public.get_event_by_link(uuid, uuid) from public, anon;
+revoke all on function public.my_events() from public, anon;
+revoke all on function public.list_attendees(uuid) from public, anon;
+grant execute on function public.nearby_events(double precision, double precision, integer) to authenticated;
+grant execute on function public.get_event(uuid) to authenticated;
+grant execute on function public.get_event_by_link(uuid, uuid) to authenticated;
+grant execute on function public.my_events() to authenticated;
+grant execute on function public.list_attendees(uuid) to authenticated;

@@ -358,6 +358,14 @@ section 4 to that run.
   URGENT block). Either order is fine; re-running the fixed 0024 later is
   harmless. A SQL editor paste runs as one transaction, so a failure applies
   nothing.
+- Apply `0027_public_browse.sql` on live **after `0024` and `0026`** (it needs
+  0024's `fuzz_seed` and seed-based fuzz functions; it is independent of 0026 in
+  either order, but apply it last). It adds the website's logged-out readers
+  and also revokes `anon` from `nearby_events` / `get_event` / `my_events` /
+  `list_attendees`: until it is live, the public anon key alone lists every
+  public hangout in range with its host's id, handle and place name. Check:
+  `select has_function_privilege('anon', 'public.nearby_events(float8,float8,int)', 'execute');`
+  must be `false`.
 - `0024` as originally committed fails on `my_events` (it dropped the `visibility`
   column); use the fixed file. If the original was ever run on live, it would
   have rolled back. Verify with
