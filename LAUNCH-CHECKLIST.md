@@ -387,6 +387,14 @@ section 4 to that run.
   needs the recreated `google-services.json` and `.env` in `apps/mobile`).
 - Deferred to Plan 2: `GET /health/db` is not implemented (plan constraint);
   `/health` does not touch the database.
+- Website Discover loads map tiles straight from `tile.openstreetmap.org` and
+  place search from Nominatim in the visitor's browser (their IP goes to OSM).
+  Fine for launch traffic under both usage policies, but the website's privacy
+  text must say so, and heavy traffic needs a tile provider with a key.
+- Discover can't cancel an in-flight HTTP request: the shared API client takes no
+  `AbortSignal`, so a superseded request still runs (its result is ignored). In
+  dev, StrictMode makes the phone list send its first request twice. Add an
+  optional `signal` to `browse`/`browsePublic` if the 60/min per-IP limit bites.
 
 ---
 

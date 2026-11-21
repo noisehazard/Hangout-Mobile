@@ -1,0 +1,89 @@
+import type { EventCard as SignedInCard, PublicEventCard } from '@hangout/shared';
+import Link from 'next/link';
+
+import { isLive, whenLabel } from '@/lib/event-time';
+import { distanceKm, formatDistance, type LatLng } from '@/lib/geo';
+import { vibeStyle } from '@/lib/vibe-style';
+
+type Props = {
+  event: PublicEventCard | SignedInCard;
+  /** The search centre the distance is measured from; null hides the distance. */
+  center: LatLng | null;
+  highlighted?: boolean;
+  onHover?: (id: string | null) => void;
+};
+
+const hasHost = (e: PublicEventCard | SignedInCard): e is SignedInCard => 'host' in e;
+
+export function EventCard({ event, center, highlighted = false, onHover }: Props) {
+  const style = vibeStyle(event.vibe);
+  const live = isLive(event.startsAt, event.endsAt);
+  const distance = center ? formatDistance(distanceKm(center, { lat: event.latitude, lng: event.longitude })) : null;
+  const signedIn = hasHost(event) ? event : null;
+  const going =
+    `${event.goingCount} going` +
+    (signedIn && signedIn.friendsGoing > 0
+      ? ` · ${signedIn.friendsGoing} friend${signedIn.friendsGoing === 1 ? '' : 's'}`
+      : '');
+
+  return (
+    <article
+      id={`card-${event.id}`}
+      className="discover-card"
+      data-highlighted={highlighted || undefined}
+      onMouseEnter={() => onHover?.(event.id)}
+      onMouseLeave={() => onHover?.(null)}
+    >
+      <Link href={`/e/${event.id}`} className="discover-card-link" onFocus={() => onHover?.(event.id)}>
+        <div className="discover-card-media" style={{ ['--vibe' as string]: style.color }}>
+          {event.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- user photo from Storage, size unknown
+            <img src={event.photoUrl} alt="" loading="lazy" />
+          ) : (
+            <span className="discover-card-emoji" aria-hidden="true">
+              {style.emoji}
+            </span>
+          )}
+          {live && (
+            <span className="discover-badge discover-badge-live">
+              <span className="live-dot" aria-hidden="true" />
+              Happening now
+            </span>
+          )}
+          {event.business?.verified && (
+            <span className="discover-badge discover-badge-business">✔ {event.business.name}</span>
+          )}
+        </div>
+
+        <div className="discover-card-body">
+          <div className="discover-card-title-row">
+            <h3 className="discover-card-title">{event.title}</h3>
+            {signedIn && (
+              <span
+                className="discover-host"
+                role="img"
+                data-testid="host"
+                aria-label={`Hosted by ${signedIn.host.handle ? `@${signedIn.host.handle}` : 'a member'}`}
+              >
+                {signedIn.host.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- remote avatar of unknown size
+                  <img src={signedIn.host.avatarUrl} alt="" width={28} height={28} />
+                ) : (
+                  (signedIn.host.handle ?? '?').slice(0, 1).toUpperCase()
+                )}
+              </span>
+            )}
+          </div>
+          <p className="discover-card-meta">
+            {event.vibe ? `${style.emoji} ${event.vibe} · ` : ''}
+            {live ? 'Happening now' : whenLabel(event.startsAt, event.endsAt)}
+          </p>
+          <p className="discover-card-meta">
+            {distance && <span>{distance} · </span>}
+            <span className="discover-card-going">{going}</span>
+          </p>
+        </div>
+      </Link>
+    </article>
+  );
+}
