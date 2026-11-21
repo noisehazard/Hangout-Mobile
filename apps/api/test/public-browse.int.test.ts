@@ -10,7 +10,9 @@ import {
   deleteSeededUsers,
   disableLink,
   enableLink,
+  join,
   insertPublicEvents,
+  joinByLink,
   setBanned,
   type SeededUser,
 } from './helpers/seed';
@@ -277,5 +279,31 @@ describe('my_event_link_token (local Supabase)', () => {
     expect(await tokenOf(host, event.id)).toBe(token);
     expect(await tokenOf(other, event.id)).toBeNull();
     expect(await pgCode(query(anon, sql`select public.my_event_link_token(p_event_id => ${event.id}::uuid)`))).toBe('42501');
+  });
+});
+
+describe('can_access_event keeps attendees in (local Supabase)', () => {
+  const messages = (u: SeededUser, id: string) =>
+    query(u, sql`select body from public.messages where event_id = ${id}::uuid`);
+
+  it('lets a link joiner read the chat, but not across a block', async () => {
+    const host = await createUser({ verified: true });
+    const joiner = await createUser({ verified: true });
+    const other = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'private', precision: 'exact', ...at });
+    const token = await enableLink(host, event.id);
+    expect(await messages(joiner, event.id)).toEqual([]);
+    await joinByLink(joiner, event.id, token);
+    await joinByLink(other, event.id, token);
+    await join(host, event.id);
+    await query(host, sql`insert into public.messages (event_id, profile_id, body) values (${event.id}::uuid, auth.uid(), 'hello')`);
+    await query(other, sql`insert into public.messages (event_id, profile_id, body) values (${event.id}::uuid, auth.uid(), 'from other')`);
+
+    expect((await messages(joiner, event.id)).map((m) => m.body).sort()).toEqual(['from other', 'hello']);
+    await block(joiner, other);
+    expect((await messages(joiner, event.id)).map((m) => m.body)).toEqual(['hello']);
+    // Never joined: still nothing.
+    const outsider = await createUser({ verified: true });
+    expect(await messages(outsider, event.id)).toEqual([]);
   });
 });

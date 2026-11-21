@@ -17,6 +17,7 @@ import {
   deleteSeededUsers,
   enableLink,
   join,
+  joinByLink,
 } from './helpers/seed';
 
 async function makeApp(e: Env): Promise<NestExpressApplication> {
@@ -154,6 +155,15 @@ describe('GET /v1/events (signed-in Discover)', () => {
     expect((await get('/v1/events' + qs({ ...box(), from: 'yesterday' }), viewer.token)).status).toBe(400);
   });
 
+  it('answers antimeridian views (longitudes beyond +-180) with 200 and truncated: true', async () => {
+    const viewer = await createUser({ verified: true });
+    for (const lng of [{ minLng: 170, maxLng: 190 }, { minLng: -200, maxLng: -170 }]) {
+      const res = await get('/v1/events' + qs({ minLat: 0, maxLat: 10, ...lng }), viewer.token);
+      expect(res.status).toBe(200);
+      expect(res.body.truncated).toBe(true);
+    }
+  });
+
   it('requires a token', async () => {
     expect((await get('/v1/events' + qs(box()))).status).toBe(401);
     expect((await get('/v1/events/00000000-0000-4000-8000-000000000000')).status).toBe(401);
@@ -197,6 +207,28 @@ describe('GET /v1/events/:id', () => {
     expect(after.linkToken).toBeNull();
     expect(after.attendees.map((p) => p.id)).toContain(friend.id);
     expect(after.host.id).toBe(host.id);
+  });
+});
+
+describe('link joiners', () => {
+  it('keep access to the hangout and its attendees after joining through a share link', async () => {
+    const host = await createUser({ verified: true });
+    const joiner = await createUser({ verified: true });
+    const stranger = await createUser({ verified: true });
+    const ev = await createEvent(host, { visibility: 'private', precision: 'exact', ...at });
+    const token = await enableLink(host, ev.id);
+
+    expect((await get(`/v1/events/${ev.id}`, joiner.token)).status).toBe(404);
+    await joinByLink(joiner, ev.id, token);
+
+    const res = await get(`/v1/events/${ev.id}`, joiner.token);
+    expect(res.status).toBe(200);
+    const d = EventDetailSchema.parse(res.body);
+    expect(d.isGoing).toBe(true);
+    expect(d.attendees.map((p) => p.id)).toContain(joiner.id);
+    expect(d.linkToken).toBeNull();
+    // Someone who has not joined still gets nothing without the token.
+    expect((await get(`/v1/events/${ev.id}`, stranger.token)).status).toBe(404);
   });
 });
 

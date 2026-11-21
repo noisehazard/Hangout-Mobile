@@ -1,7 +1,7 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { z } from 'zod';
-import { BBoxSchema, type EventCard, type EventDetail, type EventList, type Person } from '@hangout/shared';
+import { type EventCard, type EventDetail, type EventList, type Person } from '@hangout/shared';
+import { parseAreaQuery } from '../common/area-query';
 import type { Claims } from '../auth/jwt-verifier';
 import { type CallerTx, DbService } from '../db/db.service';
 import { bboxToCircle, distanceM } from './bbox';
@@ -9,17 +9,6 @@ import { type EventRow, toEventCard, toEventDetail } from './events.mappers';
 
 const MAX_ROWS = 100;
 export const NOT_FOUND = 'This hangout is private or no longer exists';
-
-const num = z.string().trim().min(1).pipe(z.coerce.number());
-const QuerySchema = z.object({
-  minLat: num,
-  minLng: num,
-  maxLat: num,
-  maxLng: num,
-  from: z.iso.datetime({ offset: true }).optional(),
-  to: z.iso.datetime({ offset: true }).optional(),
-  vibe: z.string().max(40).optional(),
-});
 
 type AttendeeRow = { profile_id: string; handle: string | null; avatar_url: string | null };
 
@@ -49,12 +38,7 @@ export class EventsService {
   constructor(@Inject(DbService) private readonly db: DbService) {}
 
   async discover(claims: Claims, query: Record<string, unknown>): Promise<EventList> {
-    const q = QuerySchema.safeParse(query);
-    if (!q.success) throw new BadRequestException('Invalid query');
-    const { from, to, vibe, ...box } = q.data;
-    const bbox = BBoxSchema.safeParse(box);
-    if (!bbox.success) throw new BadRequestException(bbox.error.issues[0]?.message ?? 'Invalid area');
-    const b = bbox.data;
+    const { box: b, clamped, from, to, vibe } = parseAreaQuery(query);
     const c = bboxToCircle(b);
     const fromMs = from ? Date.parse(from) : null;
     const toMs = to ? Date.parse(to) : null;
@@ -86,7 +70,7 @@ export class EventsService {
         .map((x) => ({ ...x, live: x.start <= now && x.end > now, dist: distanceM(centre, x) }))
         .sort((a, z) => Number(z.live) - Number(a.live) || a.start - z.start || a.dist - z.dist);
       const page = kept.slice(0, MAX_ROWS).map((x) => x.r);
-      return { events: await toCards(tx, page), truncated: c.clamped || kept.length > MAX_ROWS };
+      return { events: await toCards(tx, page), truncated: c.clamped || clamped || kept.length > MAX_ROWS };
     });
   }
 

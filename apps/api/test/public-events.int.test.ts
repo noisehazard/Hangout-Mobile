@@ -66,6 +66,14 @@ describe('/v1/public/events (local Supabase)', () => {
     expect(text).not.toContain('Secret Cafe');
   });
 
+  it('answers antimeridian views (longitudes beyond +-180) with 200', async () => {
+    for (const lng of [{ minLng: 170, maxLng: 190 }, { minLng: -200, maxLng: -170 }]) {
+      const res = await get('/v1/public/events' + qs({ minLat: 0, maxLat: 10, ...lng }));
+      expect(res.status).toBe(200);
+      expect(res.body.truncated).toBe(false);
+    }
+  });
+
   it('filters by vibe', async () => {
     const host = await createUser({ verified: true });
     const ev = await createEvent(host, { visibility: 'public', precision: 'exact', ...at, theme: 'Sports' });

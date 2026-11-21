@@ -18,4 +18,9 @@ describe('bboxToCircle', () => {
     expect(c.radiusM).toBe(50_000);
     expect(c.clamped).toBe(true);
   });
+
+  it('handles the whole world without erroring', () => {
+    const c = bboxToCircle({ minLat: -90, minLng: -180, maxLat: 90, maxLng: 180 });
+    expect(c).toMatchObject({ lat: 0, lng: 0, radiusM: 50_000, clamped: true });
+  });
 });

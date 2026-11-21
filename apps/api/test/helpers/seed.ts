@@ -232,6 +232,13 @@ export async function join(user: SeededUser, eventId: string): Promise<void> {
   await seedDb().asCaller(user.claims, (tx) => tx.execute(sql`select public.join_event(p_event_id => ${eventId}::uuid)`));
 }
 
+/** `user` joins a friends/private hangout through its share link. */
+export async function joinByLink(user: SeededUser, eventId: string, token: string): Promise<void> {
+  await seedDb().asCaller(user.claims, (tx) =>
+    tx.execute(sql`select public.join_event_by_link(${eventId}::uuid, ${token}::uuid)`),
+  );
+}
+
 /** `host` invites their friend `invitee` to `eventId`. */
 export async function invite(host: SeededUser, invitee: SeededUser, eventId: string): Promise<void> {
   await seedDb().asCaller(host.claims, (tx) =>

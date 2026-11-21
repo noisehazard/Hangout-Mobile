@@ -206,3 +206,31 @@ $$;
 
 revoke all on function public.my_event_link_token(uuid) from public, anon;
 grant execute on function public.my_event_link_token(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- can_access_event: attendees keep access
+--
+-- Someone who joined a friends/private hangout through a share link has no
+-- friendship or invite, so the 0018 predicate shut them out of its attendee
+-- list and chat right after joining. Being an attendee now also grants access.
+-- Everything else is unchanged; blocks are still enforced by the callers
+-- (get_event*, the messages policy).
+-- ---------------------------------------------------------------------------
+
+create or replace function public.can_access_event(p_event_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.events e
+    where e.id = p_event_id
+      and (
+        public.can_access_event_row(e.host_id, e.visibility, e.id)
+        or exists (
+          select 1 from public.event_attendees a
+          where a.event_id = e.id and a.profile_id = auth.uid()
+        )
+      )
+  );
+$$;
+
+revoke all on function public.can_access_event(uuid) from public, anon;
+grant execute on function public.can_access_event(uuid) to authenticated;
