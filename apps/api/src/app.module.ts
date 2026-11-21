@@ -5,6 +5,7 @@ import { JwtVerifier } from './auth/jwt-verifier';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { ENV, type Env } from './config/env';
 import { DbModule } from './db/db.module';
+import { EventsModule } from './events/events.module';
 import { HealthController } from './health/health.controller';
 import { MeModule } from './me/me.module';
 import { PublicEventsModule } from './public-events/public-events.module';
@@ -17,7 +18,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule.register(env.DATABASE_URL), MeModule, PublicEventsModule],
+      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, PublicEventsModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },

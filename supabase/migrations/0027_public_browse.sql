@@ -186,3 +186,23 @@ grant execute on function public.admin_list_reports() to authenticated;
 grant execute on function public.admin_remove_event(uuid) to authenticated;
 grant execute on function public.admin_resolve_report(uuid) to authenticated;
 grant execute on function public.error_digest(timestamptz) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- my_event_link_token
+--
+-- `link_token` is not column-granted to authenticated (0024), so the API reads
+-- it through this: it returns the token only to the event's host, else null.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.my_event_link_token(p_event_id uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select e.link_token from public.events e where e.id = p_event_id and e.host_id = auth.uid();
+$$;
+
+revoke all on function public.my_event_link_token(uuid) from public, anon;
+grant execute on function public.my_event_link_token(uuid) to authenticated;

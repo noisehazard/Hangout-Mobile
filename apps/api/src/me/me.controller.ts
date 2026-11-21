@@ -1,7 +1,8 @@
 import { Controller, Delete, Get, HttpCode, Inject, UnauthorizedException } from '@nestjs/common';
-import type { Me } from '@hangout/shared';
+import type { EventList, Me } from '@hangout/shared';
 import { CurrentClaims } from '../auth/claims.decorator';
 import type { Claims } from '../auth/jwt-verifier';
+import { EventsService } from '../events/events.service';
 import { MeService } from './me.service';
 
 /** The guard already rejects tokens without a user here; this keeps the type narrowing honest. */
@@ -12,7 +13,15 @@ function requireUser(claims: Claims): Claims {
 
 @Controller('v1/me')
 export class MeController {
-  constructor(@Inject(MeService) private readonly me: MeService) {}
+  constructor(
+    @Inject(MeService) private readonly me: MeService,
+    @Inject(EventsService) private readonly events: EventsService,
+  ) {}
+
+  @Get('events')
+  myEvents(@CurrentClaims() claims: Claims): Promise<EventList> {
+    return this.events.mine(requireUser(claims));
+  }
 
   @Get()
   getMe(@CurrentClaims() claims: Claims): Promise<Me> {

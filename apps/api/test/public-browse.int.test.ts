@@ -264,3 +264,18 @@ describe('logged-out callers only get the public readers (local Supabase)', () =
     expect(await pgCode(query(anon, sql`select public.can_access_event(p_event_id => ${someEvent}::uuid)`))).toBe('42501');
   });
 });
+
+describe('my_event_link_token (local Supabase)', () => {
+  const tokenOf = async (u: SeededUser, id: string) =>
+    (await query(u, sql`select public.my_event_link_token(p_event_id => ${id}::uuid) as t`))[0].t;
+
+  it('gives the token to the host only; anon is refused', async () => {
+    const host = await createUser({ verified: true });
+    const other = await createUser({ verified: true });
+    const event = await createEvent(host, { visibility: 'friends', precision: 'approximate', ...at });
+    const token = await enableLink(host, event.id);
+    expect(await tokenOf(host, event.id)).toBe(token);
+    expect(await tokenOf(other, event.id)).toBeNull();
+    expect(await pgCode(query(anon, sql`select public.my_event_link_token(p_event_id => ${event.id}::uuid)`))).toBe('42501');
+  });
+});
