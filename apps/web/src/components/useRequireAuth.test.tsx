@@ -32,16 +32,21 @@ beforeEach(() => {
   getMe.mockResolvedValue({ id: 'u1', handle: 'h', verified: true, isAdmin: false, avatarUrl: null, isAnonymous: false });
 });
 
-function Probe({ action }: { action: () => void }) {
+function Probe({ action, other }: { action: () => void; other?: () => void }) {
   const requireAuth = useRequireAuth();
-  return <button onClick={() => requireAuth(action)}>go</button>;
+  return (
+    <>
+      <button onClick={() => requireAuth(action)}>go</button>
+      {other && <button onClick={() => requireAuth(other)}>go other</button>}
+    </>
+  );
 }
 
-async function setup(action: () => void) {
+async function setup(action: () => void, other?: () => void) {
   const user = userEvent.setup();
   render(
     <SessionProvider>
-      <Probe action={action} />
+      <Probe action={action} other={other} />
     </SessionProvider>,
   );
   await screen.findByRole('button', { name: 'go' });
@@ -95,15 +100,17 @@ describe('useRequireAuth', () => {
 
   it('drops the queued action when the dialog is closed', async () => {
     const action = vi.fn();
-    const user = await setup(action);
+    const second = vi.fn();
+    const user = await setup(action, second);
     await user.click(screen.getByRole('button', { name: 'go' }));
     await user.click(await screen.findByRole('button', { name: /close/i }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    // Signing in later through a fresh request must not run the dropped action a second time.
-    await user.click(screen.getByRole('button', { name: 'go' }));
+    // A different action requested later must be the only one that runs.
+    await user.click(screen.getByRole('button', { name: 'go other' }));
     await submitEmail(user);
     await submitCode(user);
-    await vi.waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1));
+    expect(action).not.toHaveBeenCalled();
   });
 });

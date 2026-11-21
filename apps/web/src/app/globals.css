@@ -53,8 +53,10 @@ a { color: var(--color-accent-strong); }
 .site-footer nav { display: flex; gap: var(--space-md); flex-wrap: wrap; }
 
 /* Shell: header (md+), bottom tabs (below md), sign-in dialog */
-.site-content { min-height: 60vh; padding-bottom: 64px; }
-@media (min-width: 768px) { .site-content { padding-bottom: 0; } }
+.site-content { min-height: 60vh; }
+/* Below md the fixed tabs (56px + safe area) would cover the footer links, so the footer clears them. */
+.site-footer { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) { .site-footer { padding-bottom: 0; } }
 
 .site-header {
   display: none;
@@ -93,7 +95,7 @@ a { color: var(--color-accent-strong); }
 
 .bottom-tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex;
-  background: var(--color-bg); border-top: 1px solid var(--color-border);
+  background: var(--color-bg); border-top: 1px solid var(--color-border); padding-bottom: env(safe-area-inset-bottom);
 }
 @media (min-width: 768px) { .bottom-tabs { display: none; } }
 .tab {
@@ -117,3 +119,11 @@ a { color: var(--color-accent-strong); }
   position: absolute; top: 8px; right: 12px; background: none; border: 0; font-size: 1.5rem; line-height: 1;
   color: var(--color-text-muted); cursor: pointer;
 }
+
+.tab-button { background: none; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+.tabs-sheet {
+  position: fixed; left: var(--space-md); right: var(--space-md); bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 30;
+  padding: var(--space-md); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.tabs-sheet p { margin: 0 0 var(--space-sm); }

@@ -33,11 +33,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const auth = getBrowserSupabase().auth;
     let live = true;
-    auth.getSession().then(({ data }) => {
-      if (!live) return;
-      setSession((current) => current ?? data.session);
-      if (!data.session) setLoading(false);
-    });
+    auth
+      .getSession()
+      .then(({ data }) => {
+        if (!live) return;
+        setSession((current) => current ?? data.session);
+        if (!data.session) setLoading(false);
+      })
+      .catch(() => live && setLoading(false)); // treat as signed out
     const { data } = auth.onAuthStateChange((_event, next) => {
       setSession(next);
       if (!next) {
