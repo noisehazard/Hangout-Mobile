@@ -8,6 +8,7 @@ import { DbModule } from './db/db.module';
 import { EventsModule } from './events/events.module';
 import { HealthController } from './health/health.controller';
 import { MeModule } from './me/me.module';
+import { MessagesModule } from './messages/messages.module';
 import { PublicEventsModule } from './public-events/public-events.module';
 
 export { ENV };
@@ -18,7 +19,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, PublicEventsModule],
+      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, MessagesModule, PublicEventsModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },
