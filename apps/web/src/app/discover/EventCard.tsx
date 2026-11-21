@@ -10,12 +10,14 @@ type Props = {
   /** The search centre the distance is measured from; null hides the distance. */
   center: LatLng | null;
   highlighted?: boolean;
+  /** The grid card is the one a pin click scrolls to; only it carries the DOM id (no duplicates). */
+  anchor?: boolean;
   onHover?: (id: string | null) => void;
 };
 
 const hasHost = (e: PublicEventCard | SignedInCard): e is SignedInCard => 'host' in e;
 
-export function EventCard({ event, center, highlighted = false, onHover }: Props) {
+export function EventCard({ event, center, highlighted = false, anchor = false, onHover }: Props) {
   const style = vibeStyle(event.vibe);
   const live = isLive(event.startsAt, event.endsAt);
   const distance = center ? formatDistance(distanceKm(center, { lat: event.latitude, lng: event.longitude })) : null;
@@ -28,7 +30,7 @@ export function EventCard({ event, center, highlighted = false, onHover }: Props
 
   return (
     <article
-      id={`card-${event.id}`}
+      id={anchor ? `card-${event.id}` : undefined}
       className="discover-card"
       data-highlighted={highlighted || undefined}
       onMouseEnter={() => onHover?.(event.id)}

@@ -42,6 +42,13 @@ describe('EventCard', () => {
     expect(screen.getByText(/5 going · 2 friends/)).toBeInTheDocument();
   });
 
+  it('carries the scroll-target id only when it is the anchor card', () => {
+    const { container, rerender } = render(<EventCard event={pub} center={null} />);
+    expect(container.querySelector('[id]')).toBeNull();
+    rerender(<EventCard event={pub} center={null} anchor />);
+    expect(container.querySelector(`#card-${pub.id}`)).not.toBeNull();
+  });
+
   it('names a verified business host on a public card', () => {
     render(<EventCard event={{ ...pub, business: { name: 'Vinăria X', verified: true } }} center={null} />);
     expect(screen.getByText(/Vinăria X/)).toBeInTheDocument();

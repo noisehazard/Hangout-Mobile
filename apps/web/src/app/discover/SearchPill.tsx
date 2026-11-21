@@ -1,9 +1,9 @@
 'use client';
 
 import { type TimeWindow, type Vibe, VIBES } from '@hangout/shared';
-import { useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
-import { type PlaceResult, SEARCH_DEBOUNCE_MS, searchPlaces } from '@/lib/geocode';
+import { type PlaceResult, searchPlaces } from '@/lib/geocode';
 import { vibeStyle } from '@/lib/vibe-style';
 
 export type Filters = { window: TimeWindow; vibe: Vibe | null };
@@ -27,56 +27,80 @@ type Props = {
   locating?: boolean;
 };
 
+type SearchState = { status: 'idle' | 'searching' | 'error' } | { status: 'done'; places: PlaceResult[] };
+
+/**
+ * Place search runs only when the visitor submits (Enter or Search): Nominatim's usage policy forbids
+ * search-as-you-type, however throttled. geocode.ts still keeps requests at least 1 s apart.
+ */
 function PlaceSearch({ onPlace, onLocate, locating }: Pick<Props, 'onPlace' | 'onLocate' | 'locating'>) {
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<{ q: string; places: PlaceResult[] } | null>(null);
+  const [state, setState] = useState<SearchState>({ status: 'idle' });
+  const ctrl = useRef<AbortController | null>(null);
   const q = query.trim();
 
-  useEffect(() => {
-    if (q.length < 3) return;
-    const ctrl = new AbortController();
-    const t = setTimeout(() => {
-      void searchPlaces(q, ctrl.signal).then((places) => {
-        if (!ctrl.signal.aborted) setFound({ q, places });
-      });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
-  }, [q]);
+  useEffect(() => () => ctrl.current?.abort(), []);
 
-  const results = found && found.q === q ? found.places : null;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (q.length < 3) return;
+    ctrl.current?.abort();
+    const mine = new AbortController();
+    ctrl.current = mine;
+    setState({ status: 'searching' });
+    void searchPlaces(q, mine.signal).then((r) => {
+      if (mine.signal.aborted) return;
+      setState(r.ok ? { status: 'done', places: r.places } : { status: 'error' });
+    });
+  };
+
   return (
     <div>
-      <input
-        className="search-input"
-        type="search"
-        autoFocus
-        placeholder="Search a city or area"
-        aria-label="Search a city or area"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <form className="search-form" onSubmit={submit} role="search">
+        <input
+          className="search-input"
+          type="search"
+          autoFocus
+          placeholder="Search a city or area"
+          aria-label="Search a city or area"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button type="submit" className="btn btn-small search-submit" disabled={q.length < 3}>
+          Search
+        </button>
+      </form>
       <button type="button" className="search-option search-option-row" onClick={onLocate} disabled={locating}>
         <span aria-hidden="true">📍</span> {locating ? 'Finding you…' : 'Use my current location'}
       </button>
-      {q.length >= 3 && results === null && <p className="search-hint">Searching…</p>}
-      {results?.length === 0 && <p className="search-hint">No places found.</p>}
-      {results?.map((p) => (
-        <button
-          key={`${p.latitude},${p.longitude}`}
-          type="button"
-          className="search-option search-option-row"
-          onClick={() => onPlace(p)}
-        >
-          <span aria-hidden="true">🗺️</span>
-          <span className="search-place">
-            <strong>{p.shortName}</strong>
-            <small>{p.name}</small>
-          </span>
-        </button>
-      ))}
+      {state.status === 'searching' && <p className="search-hint">Searching…</p>}
+      {state.status === 'error' && (
+        <p className="search-hint search-error" role="alert">
+          Place search is unavailable right now
+        </p>
+      )}
+      {state.status === 'done' && state.places.length === 0 && <p className="search-hint">No places found.</p>}
+      {state.status === 'done' &&
+        state.places.map((p) => (
+          <button
+            key={`${p.latitude},${p.longitude}`}
+            type="button"
+            className="search-option search-option-row"
+            onClick={() => onPlace(p)}
+          >
+            <span aria-hidden="true">🗺️</span>
+            <span className="search-place">
+              <strong>{p.shortName}</strong>
+              <small>{p.name}</small>
+            </span>
+          </button>
+        ))}
+      <p className="search-attribution">
+        Search ©{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+          OpenStreetMap contributors
+        </a>
+      </p>
     </div>
   );
 }

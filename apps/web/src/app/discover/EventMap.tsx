@@ -25,8 +25,10 @@ type Props = {
   events: DiscoverEvent[];
   view: MapView;
   hoveredId: string | null;
+  /** Set by a pin click; stays highlighted until another pick or a click on empty map. */
+  selectedId: string | null;
   onHover: (id: string | null) => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string | null) => void;
   onBounds: (bbox: BBox) => void;
 };
 
@@ -35,9 +37,10 @@ function reportBounds(map: L.Map, onBounds: (b: BBox) => void) {
   onBounds(normalizeBounds({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }));
 }
 
-function MapSync({ view, onBounds }: Pick<Props, 'view' | 'onBounds'>) {
+function MapSync({ view, onBounds, onSelect }: Pick<Props, 'view' | 'onBounds' | 'onSelect'>) {
   const map = useMap();
-  useMapEvents({ moveend: () => reportBounds(map, onBounds) });
+  // Marker clicks don't bubble to the map, so a map click is a click on empty map.
+  useMapEvents({ moveend: () => reportBounds(map, onBounds), click: () => onSelect(null) });
 
   useEffect(() => {
     reportBounds(map, onBounds);
@@ -93,7 +96,7 @@ function EventPin({ event, active, onHover, onSelect }: { event: DiscoverEvent; 
   );
 }
 
-export default function EventMap({ events, view, hoveredId, onHover, onSelect, onBounds }: Props) {
+export default function EventMap({ events, view, hoveredId, selectedId, onHover, onSelect, onBounds }: Props) {
   return (
     <MapContainer
       center={[view.center.lat, view.center.lng]}
@@ -108,7 +111,7 @@ export default function EventMap({ events, view, hoveredId, onHover, onSelect, o
         maxZoom={19}
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
       />
-      <MapSync view={view} onBounds={onBounds} />
+      <MapSync view={view} onBounds={onBounds} onSelect={onSelect} />
       <MarkerClusterGroup
         maxClusterRadius={55}
         showCoverageOnHover={false}
@@ -116,7 +119,7 @@ export default function EventMap({ events, view, hoveredId, onHover, onSelect, o
         chunkedLoading
       >
         {events.map((e) => (
-          <EventPin key={e.id} event={e} active={e.id === hoveredId} onHover={onHover} onSelect={onSelect} />
+          <EventPin key={e.id} event={e} active={e.id === hoveredId || e.id === selectedId} onHover={onHover} onSelect={onSelect} />
         ))}
       </MarkerClusterGroup>
     </MapContainer>

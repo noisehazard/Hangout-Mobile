@@ -101,7 +101,8 @@ export function DiscoverView() {
   const [bbox, setBbox] = useState<BBox | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(false); // phones: list or map
-  const [selectedId, setSelectedId] = useState<string | null>(null); // phones: the card shown over the map
+  // Picked by a pin click; highlighted until another pick or an empty-map click. Phones also show its card over the map.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
 
   const showMap = isDesktop || mapOpen;
@@ -155,13 +156,11 @@ export function DiscoverView() {
   }, [locate]);
 
   const selectFromMap = useCallback(
-    (id: string) => {
-      setHoveredId(id);
-      if (!isDesktop) {
-        setSelectedId(id);
-        return;
+    (id: string | null) => {
+      setSelectedId(id);
+      if (id && isDesktop) {
+        document.getElementById(`card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-      document.getElementById(`card-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     },
     [isDesktop],
   );
@@ -256,7 +255,8 @@ export function DiscoverView() {
                   key={e.id}
                   event={e}
                   center={place.center}
-                  highlighted={e.id === hoveredId}
+                  highlighted={e.id === hoveredId || e.id === selectedId}
+                  anchor
                   onHover={setHoveredId}
                 />
               ))
@@ -271,6 +271,7 @@ export function DiscoverView() {
             events={events}
             view={view}
             hoveredId={hoveredId}
+            selectedId={selectedId}
             onHover={setHoveredId}
             onSelect={selectFromMap}
             onBounds={setBbox}
