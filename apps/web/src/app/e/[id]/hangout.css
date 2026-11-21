@@ -1,0 +1,119 @@
+/* The hangout page: an Airbnb-listing layout. Colours come from tokens.css. */
+
+.hangout { max-width: 1120px; margin: 0 auto; padding: 0 0 var(--space-xl); }
+@media (min-width: 768px) { .hangout { padding: var(--space-lg) var(--space-lg) var(--space-xl); } }
+
+.hangout-hero {
+  position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  aspect-ratio: 16 / 9; max-height: 480px; width: 100%;
+  background: color-mix(in srgb, var(--vibe, var(--color-accent)) 22%, var(--color-bg));
+}
+@media (min-width: 768px) { .hangout-hero { border-radius: 20px; aspect-ratio: 21 / 9; } }
+.hangout-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hangout-hero-emoji { font-size: clamp(4rem, 12vw, 7rem); }
+.hangout-badge {
+  position: absolute; top: 16px; left: 16px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.95); color: var(--color-text);
+  font-size: 0.8125rem; font-weight: 700; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+.hangout-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #2fbf71; box-shadow: 0 0 0 3px rgba(47, 191, 113, 0.25); }
+
+.hangout-layout { display: grid; gap: var(--space-lg); padding: var(--space-lg) var(--space-md) 0; }
+@media (min-width: 900px) {
+  .hangout-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-xl); padding: var(--space-xl) 0 0; }
+}
+
+.hangout-title { font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.2; margin: 0 0 var(--space-sm); }
+.hangout-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); color: var(--color-text-muted); margin: 0 0 var(--space-sm); }
+.hangout-vibe {
+  padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 0.875rem;
+  color: var(--vibe); background: color-mix(in srgb, var(--vibe) 12%, var(--color-bg));
+}
+.hangout-private, .hangout-business { margin: 0 0 var(--space-sm); font-weight: 600; }
+.hangout-business { color: var(--color-success); }
+
+.hangout-section { padding: var(--space-lg) 0; border-top: 1px solid var(--color-border); }
+.hangout-section:first-of-type { margin-top: var(--space-md); }
+.hangout-section h2 { margin: 0 0 var(--space-md); font-size: 1.25rem; }
+.hangout-section[data-slot='chat']:empty { display: none; }
+.hangout-description { white-space: pre-line; margin: 0; }
+.hangout-place { font-weight: 600; }
+
+.hangout-map-wrap { height: 280px; border-radius: 16px; overflow: hidden; border: 1px solid var(--color-border); }
+.hangout-map { width: 100%; height: 100%; background: #eae7e1; font-family: inherit; }
+.hangout-map-loading { animation: hangout-pulse 1.4s ease-in-out infinite; }
+.hangout-pin-anchor { background: none; border: 0; }
+.hangout-pin {
+  position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: var(--vibe);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); font-size: 18px;
+}
+
+.hangout-host {
+  display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-md);
+  padding: var(--space-md) 0; border-top: 1px solid var(--color-border);
+}
+.hangout-host p { margin: 0; }
+.hangout-host-label { font-size: 0.8125rem; color: var(--color-text-muted); }
+.hangout-host-name { font-weight: 600; }
+.hangout-avatar {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%;
+  background: var(--color-accent-soft); color: var(--color-accent-strong); font-weight: 700;
+}
+.hangout-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hangout-people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.hangout-people li { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; }
+.hangout-people span:not(.hangout-avatar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.hangout-card {
+  align-self: start; display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-lg);
+  border: 1px solid var(--color-border); border-radius: 16px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  background: var(--color-bg);
+}
+@media (min-width: 900px) { .hangout-card { position: sticky; top: 96px; grid-column: 2; grid-row: 1; } }
+.hangout-card p { margin: 0; }
+.hangout-card-when { font-size: 1.125rem; font-weight: 700; }
+.hangout-card-going { color: var(--color-text-muted); margin-bottom: var(--space-sm) !important; }
+.hangout-cta { width: 100%; text-align: center; padding: 12px var(--space-md); }
+.hangout-note { font-size: 0.875rem; color: var(--color-text-muted); text-align: center; }
+.hangout-error { font-size: 0.9375rem; }
+
+.hangout-state { max-width: 480px; margin: 0 auto; padding: 72px var(--space-md); text-align: center; }
+.hangout-state-emoji { display: block; font-size: 2.5rem; margin-bottom: var(--space-sm); }
+.hangout-state-title { margin: 0 0 var(--space-sm); font-size: 1.0625rem; font-weight: 600; }
+.hangout-skeleton-line { height: 18px; margin-top: 12px; border-radius: 6px; background: var(--color-bg-element); }
+.hangout-skeleton-short { width: 55%; }
+.hangout-skeleton { animation: hangout-pulse 1.4s ease-in-out infinite; }
+.hangout-skeleton .hangout-hero { background: var(--color-bg-element); }
+@keyframes hangout-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+.hangout-toast:empty { display: none; }
+.hangout-toast {
+  position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%);
+  padding: 10px 18px; border-radius: 999px; background: var(--color-text); color: #fff; font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+@media (min-width: 768px) { .hangout-toast { bottom: 32px; } }
+
+/* Host tools */
+.host-tools h2 { margin-bottom: var(--space-sm); }
+.host-buttons { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.host-buttons .btn-ghost { text-decoration: none; font-size: 0.9375rem; }
+.host-danger { color: var(--color-accent-strong); }
+.host-panel { margin-top: var(--space-md); padding: var(--space-md); border-radius: 12px; background: var(--color-bg-element); }
+.host-label { display: block; margin: 0; font-weight: 600; }
+.host-hint { margin: 2px 0 var(--space-sm); font-size: 0.875rem; }
+.host-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.host-input { width: auto; flex: 1 1 220px; margin: 0; background: var(--color-bg); }
+.host-link { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); margin-top: var(--space-md); }
+.host-switch {
+  position: relative; flex: none; width: 48px; height: 28px; padding: 0; border: 0; border-radius: 999px;
+  background: var(--color-border); cursor: pointer; transition: background 0.15s ease;
+}
+.host-switch[aria-checked='true'] { background: var(--color-success); }
+.host-switch:disabled { opacity: 0.6; cursor: default; }
+.host-switch-knob {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s ease;
+}
+.host-switch[aria-checked='true'] .host-switch-knob { transform: translateX(20px); }

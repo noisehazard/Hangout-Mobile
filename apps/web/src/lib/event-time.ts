@@ -33,3 +33,29 @@ export function pinTimeLabel(startIso: string, endIso: string, now: number = Dat
   if (days < 7) return weekday(start);
   return start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
+
+/** "Tonight 19:00 – 22:00", "Tonight 22:00 – Sun 02:00", "Happening now · until 17:00". */
+export function whenRange(startIso: string, endIso: string, now: number = Date.now()): string {
+  const end = new Date(endIso);
+  if (isLive(startIso, endIso, now)) return `Happening now · until ${clock(end)}`;
+  const sameDay = dayIndex(end) === dayIndex(new Date(startIso));
+  return `${whenLabel(startIso, endIso, now)} – ${sameDay ? '' : `${weekday(end)} `}${clock(end)}`;
+}
+
+/** The home zone for server-rendered times (link previews, the first paint), where the visitor's zone is unknown. */
+export const SITE_TIME_ZONE = 'Europe/Chisinau';
+
+/** "Sat 28 Nov, 19:00" in `timeZone`: no relative words, so it stays true in a cached link preview. */
+export function absoluteWhen(iso: string, timeZone: string = SITE_TIME_ZONE): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('weekday')} ${get('day')} ${get('month')}, ${get('hour')}:${get('minute')}`;
+}

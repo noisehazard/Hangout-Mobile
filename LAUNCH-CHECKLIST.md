@@ -395,6 +395,14 @@ section 4 to that run.
   `AbortSignal`, so a superseded request still runs (its result is ignored). In
   dev, StrictMode makes the phone list send its first request twice. Add an
   optional `signal` to `browse`/`browsePublic` if the 60/min per-IP limit bites.
+- Set `HANGOUT_SSR_SECRET` on Vercel (server-only, not `NEXT_PUBLIC_`) to the
+  same value as the API's `SSR_FORWARD_SECRET` on Render. Without it every
+  server render of `/e/[id]` counts against Vercel's IP in the API's 60/min
+  per-IP limit, so a busy shared link would start failing over to the
+  browser-side load.
+- `/e/[id]` link previews and the first paint show times in `Europe/Chisinau`
+  (`SITE_TIME_ZONE` in `apps/web/src/lib/event-time.ts`); the browser then
+  switches to the visitor's own zone. Revisit if hangouts open outside Moldova.
 
 ---
 
