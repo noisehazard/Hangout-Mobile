@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { BottomTabs } from '@/components/BottomTabs';
+import { Header } from '@/components/Header';
+import { SessionProvider } from '@/components/SessionProvider';
+
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -15,16 +19,21 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        {children}
-        <footer className="site-footer">
-          <div className="page">
-            <nav aria-label="Legal">
-              <Link href="/privacy">Privacy</Link>
-              <Link href="/terms">Terms</Link>
-              <Link href="/delete-account">Delete account</Link>
-            </nav>
-          </div>
-        </footer>
+        <SessionProvider>
+          <Header />
+          <div className="site-content">{children}</div>
+          <footer className="site-footer">
+            <div className="page">
+              <nav aria-label="Legal">
+                <Link href="/about">About</Link>
+                <Link href="/privacy">Privacy</Link>
+                <Link href="/terms">Terms</Link>
+                <Link href="/delete-account">Delete account</Link>
+              </nav>
+            </div>
+          </footer>
+          <BottomTabs />
+        </SessionProvider>
       </body>
     </html>
   );

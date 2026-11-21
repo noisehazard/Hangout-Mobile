@@ -1,8 +1,8 @@
 import type { MetadataRoute } from 'next';
 
-/** The browser app shell (/app) is per-user and has nothing worth indexing; the legal pages do. */
+/** Public pages are indexable; the create form and the host-only edit page are per-user. */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: { userAgent: '*', allow: '/', disallow: '/app' },
+    rules: { userAgent: '*', allow: ['/', '/e/'], disallow: ['/create', '/e/*/edit'] },
   };
 }

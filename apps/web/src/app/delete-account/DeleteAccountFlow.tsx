@@ -4,28 +4,10 @@ import { ApiError, SUPPORT_EMAIL } from '@hangout/shared';
 import { type FormEvent, useState } from 'react';
 
 import { api } from '@/lib/api';
+import { GENERIC, sendFailureMessage, verifyFailureMessage } from '@/lib/otp-errors';
 import { getBrowserSupabase } from '@/lib/supabase/browser';
 
 type Step = 'explain' | 'email' | 'code' | 'confirm' | 'deleted';
-
-type AuthFailure = { status?: number; code?: string };
-
-const GENERIC = `Something went wrong. Please try again, or contact ${SUPPORT_EMAIL}.`;
-const TOO_MANY = 'Too many attempts. Please wait a minute and try again.';
-
-function sendFailureMessage(err: AuthFailure): string {
-  if (err.status === 429 || err.code?.startsWith('over_')) return TOO_MANY;
-  if (err.code === 'otp_disabled' || err.code === 'user_not_found' || err.code === 'signup_disabled') {
-    return 'No verified account uses this email.';
-  }
-  return GENERIC;
-}
-
-function verifyFailureMessage(err: AuthFailure): string {
-  if (err.status === 429 || err.code?.startsWith('over_')) return TOO_MANY;
-  if (err.code === 'otp_expired' || err.code === 'invalid_credentials') return 'That code is not valid or has expired.';
-  return GENERIC;
-}
 
 export function DeleteAccountFlow() {
   const [step, setStep] = useState<Step>('explain');
@@ -56,7 +38,7 @@ export function DeleteAccountFlow() {
         options: { shouldCreateUser: false },
       });
       if (err) {
-        setError(sendFailureMessage(err));
+        setError(sendFailureMessage(err, { signUp: false }));
         return;
       }
       setCode('');
