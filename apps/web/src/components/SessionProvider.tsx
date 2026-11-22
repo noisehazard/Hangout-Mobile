@@ -14,6 +14,8 @@ type SessionValue = {
   me: Me | null;
   loading: boolean;
   signOut(): Promise<void>;
+  /** Replaces the cached profile, e.g. with the `Me` that `updateMe` returned. */
+  setMe(me: Me): void;
 };
 
 type Internal = SessionValue & {
@@ -93,7 +95,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ session, me, loading, signOut, openSignIn }),
+    () => ({ session, me, loading, signOut, setMe, openSignIn }),
     [session, me, loading, signOut, openSignIn],
   );
 
@@ -112,8 +114,8 @@ function useInternal(): Internal {
 }
 
 export function useSession(): SessionValue {
-  const { session, me, loading, signOut } = useInternal();
-  return { session, me, loading, signOut };
+  const { session, me, loading, signOut, setMe } = useInternal();
+  return { session, me, loading, signOut, setMe };
 }
 
 export function useSignInDialog(): (onDone?: () => void) => void {

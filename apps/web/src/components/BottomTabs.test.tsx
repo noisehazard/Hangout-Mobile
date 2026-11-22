@@ -24,7 +24,14 @@ beforeEach(() => {
   auth.getSession.mockResolvedValue({ data: { session: null } });
   auth.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } });
   auth.signOut.mockResolvedValue({ error: null });
-  getMe.mockResolvedValue({ id: 'u1', handle: 'dax', verified: true, isAdmin: false, avatarUrl: null, isAnonymous: false });
+  getMe.mockResolvedValue({
+    id: 'u1',
+    handle: 'dax',
+    verified: true,
+    isAdmin: false,
+    avatarUrl: null,
+    isAnonymous: false,
+  });
 });
 
 function renderTabs() {
@@ -47,22 +54,15 @@ describe('BottomTabs Friends tab', () => {
 });
 
 describe('BottomTabs You tab', () => {
+  it('links to /you', () => {
+    renderTabs();
+    expect(screen.getByRole('link', { name: 'You' })).toHaveAttribute('href', '/you');
+  });
+
   it('opens the sign-in dialog when signed out', async () => {
     const user = userEvent.setup();
     renderTabs();
-    await user.click(screen.getByRole('button', { name: 'You' }));
+    await user.click(screen.getByRole('link', { name: 'You' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('shows the handle and Sign out when signed in, and Sign out calls signOut', async () => {
-    auth.getSession.mockResolvedValue({ data: { session } });
-    const user = userEvent.setup();
-    renderTabs();
-    await vi.waitFor(() => expect(getMe).toHaveBeenCalled());
-    await user.click(screen.getByRole('button', { name: 'You' }));
-    expect(await screen.findByText('@dax')).toBeInTheDocument();
-    expect(screen.getByText(/profile — coming soon/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: /sign out/i }));
-    expect(auth.signOut).toHaveBeenCalledTimes(1);
   });
 });

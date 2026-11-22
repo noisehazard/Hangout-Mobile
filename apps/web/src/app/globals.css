@@ -82,6 +82,7 @@ a { color: var(--color-accent-strong); }
 .btn-ghost:hover { background: var(--color-bg-element); }
 .avatar-menu { position: relative; }
 .avatar {
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
   width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; overflow: hidden;
   background: var(--color-accent-soft); color: var(--color-accent-strong); font: inherit; font-weight: 700; cursor: pointer;
 }

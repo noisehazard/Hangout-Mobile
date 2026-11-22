@@ -2,57 +2,23 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
 
 import { useSession, useSignInDialog } from './SessionProvider';
 import { useRequireAuth } from './useRequireAuth';
 
-function AvatarMenu() {
-  const { me, signOut } = useSession();
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-
+/** Links to the You page; shows the avatar when there is one, otherwise the handle's initial. */
+function YouLink() {
+  const { me } = useSession();
   const initial = (me?.handle ?? '?').slice(0, 1).toUpperCase();
   return (
-    <div className="avatar-menu" ref={ref}>
-      <button
-        type="button"
-        className="avatar"
-        aria-label="Account menu"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {me?.avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- remote avatar of unknown size
-          <img src={me.avatarUrl} alt="" width={36} height={36} />
-        ) : (
-          initial
-        )}
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            onClick={() => {
-              setOpen(false);
-              void signOut();
-            }}
-          >
-            Sign out
-          </button>
-        </div>
+    <Link href="/you" className="avatar" aria-label="You">
+      {me?.avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- remote avatar of unknown size
+        <img src={me.avatarUrl} alt="" width={36} height={36} />
+      ) : (
+        initial
       )}
-    </div>
+    </Link>
   );
 }
 
@@ -85,7 +51,7 @@ export function Header() {
           + Create
         </button>
         {signedIn ? (
-          <AvatarMenu />
+          <YouLink />
         ) : (
           !loading && (
             <button type="button" className="btn-ghost" onClick={() => openSignIn()}>
