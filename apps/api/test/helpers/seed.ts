@@ -246,6 +246,37 @@ export async function invite(host: SeededUser, invitee: SeededUser, eventId: str
   );
 }
 
+/** `owner` stars their friend `friend` as a close friend. */
+export async function addCloseFriend(owner: SeededUser, friend: SeededUser): Promise<void> {
+  await seedDb().asCaller(owner.claims, (tx) =>
+    tx.execute(sql`select public.add_close_friend(p_friend_id => ${friend.id}::uuid)`),
+  );
+}
+
+/** `owner` unstars `friend`. */
+export async function removeCloseFriend(owner: SeededUser, friend: SeededUser): Promise<void> {
+  await seedDb().asCaller(owner.claims, (tx) =>
+    tx.execute(sql`select public.remove_close_friend(p_friend_id => ${friend.id}::uuid)`),
+  );
+}
+
+/** `a` removes the friendship with `b`. */
+export async function unfriend(a: SeededUser, b: SeededUser): Promise<void> {
+  await seedDb().asCaller(a.claims, (tx) => tx.execute(sql`select public.remove_friend(p_friend_id => ${b.id}::uuid)`));
+}
+
+/** `user` accepts or declines their pending invite to `eventId`. */
+export async function respondInvite(user: SeededUser, eventId: string, accept: boolean): Promise<void> {
+  await seedDb().asCaller(user.claims, async (tx) => {
+    const r = await tx.execute(
+      sql`select id from public.event_invites where event_id = ${eventId}::uuid and invitee_id = auth.uid() and status = 'pending'`,
+    );
+    const inviteId = (r.rows[0] as { id: string } | undefined)?.id;
+    if (!inviteId) throw new Error('Invite not found');
+    await tx.execute(sql`select public.respond_invite(p_invite_id => ${inviteId}::uuid, p_accept => ${accept})`);
+  });
+}
+
 /** Sets the ban flag directly (as the superuser), e.g. to ban someone after they joined. */
 export async function setBanned(user: SeededUser, banned: boolean): Promise<void> {
   await su().query('update public.profiles set banned = $2 where id = $1', [user.id, banned]);

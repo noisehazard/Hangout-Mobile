@@ -21,6 +21,17 @@ Kept: db, auth, gateway, rest, realtime, storage (migrations 0003/0012 touch
 starting on a fresh volume you may need to run it once so every migration is
 applied.
 
+To apply one migration by hand (stdin, from the repo root):
+
+```
+docker exec -i supabase_db_HangoutAI psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/0028_close_friends.sql
+```
+
+Re-running any older migration by hand means re-running `0026`, `0027` and
+then `0028` right after it, in that order (older files redefine RPCs and grants
+those three change; `0027` refuses to run without `0026`, and `0028` without
+`0027`).
+
 ## Stop
 
 ```

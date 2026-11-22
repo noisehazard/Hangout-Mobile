@@ -109,7 +109,7 @@ describe('a link joiner after the host disables the link (local Supabase)', () =
 
 describe('0027 refuses to run before 0026 (local Supabase)', () => {
   const file = readFileSync(joinPath(__dirname, '../../../supabase/migrations/0027_public_browse.sql'), 'utf8');
-  const guard = /-- guard:begin\n([\s\S]*?)-- guard:end/.exec(file)?.[1];
+  const guard = /-- guard:begin\r?\n([\s\S]*?)-- guard:end/.exec(file)?.[1];
 
   it('the guard passes on the current schema and raises once authenticated can insert attendees', async () => {
     expect(guard).toBeDefined();

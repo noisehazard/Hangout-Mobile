@@ -381,9 +381,21 @@ section 4 to that run.
   sign-out before the new guest session exists, those reads now fail with
   `42501` (permission denied) instead of returning data. The next load after the
   session lands works; if users report a one-off error on first open, this is why.
-- **Re-running migrations:** re-running any migration older than `0027` means
-  re-running `0026` and then `0027` right after it, in that order (0026 redefines
-  `invite_friend`, and older files redefine the readers and grants 0027 changes).
+- Apply `0028_close_friends.sql` on live **after `0027`.** It stops with
+  `0028 needs 0027 applied first` (nothing is applied) if `browse_events` is
+  missing. It adds the private close-friends list and **widens what `private`
+  (shown as "Invite only" today, "Close friends" once the apps update) means**:
+  the host's close friends now see private hangouts on their map and can join
+  without an invite, and an invitee who declined loses access. Only the host can
+  invite to a private hangout now (`Only the host can invite people to a private
+  hangout`); installed phone builds that offer guests an Invite button on a
+  private hangout will show that error. No RPC's name, arguments or result
+  columns change.
+- **Re-running migrations:** re-running any migration older than `0028` means
+  re-running `0026`, `0027` and then `0028` right after it, in that order (0026
+  redefines `invite_friend`, older files redefine the readers and grants 0027
+  changes, and 0027 and older redefine `invite_friend`, `nearby_events` and
+  `can_access_event_row`, which 0028 changes).
   Then run this check; it must return `true`:
 
   ```sql
@@ -402,7 +414,19 @@ section 4 to that run.
     as migration_0027_ok;
   ```
 
-  `false` means 0027 was reverted: re-run `0026` then `0027`.
+  `false` means 0027 was reverted: re-run `0026`, `0027`, then `0028`. Then this
+  must also return `true`:
+
+  ```sql
+  select
+    pg_get_functiondef('public.can_access_event_row(uuid,text,uuid)'::regprocedure) like '%is_close_friend_of%'
+    and pg_get_functiondef('public.nearby_events(float8,float8,int)'::regprocedure) like '%can_access_event_row%'
+    and pg_get_functiondef('public.invite_friend(uuid,uuid)'::regprocedure) like '%Only the host can invite%'
+    and not has_function_privilege('anon', 'public.add_close_friend(uuid)', 'execute')
+    as migration_0028_ok;
+  ```
+
+  `false` means 0028 was reverted: re-run `0026`, `0027`, then `0028`.
 - Set `TRUST_PROXY_HOPS` on Render: **start with `1` and verify** by logging
   `req.ip` once on Render and checking it is your own IP. A wrong value either
   puts every visitor in one shared bucket (too low: the API sees Render's proxy

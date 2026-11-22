@@ -144,7 +144,7 @@ describe('other writes that must go through the RPCs (local Supabase)', () => {
     expect(await getEvent(attacker, event.id)).toEqual([]);
   });
 
-  it('invited guests can still invite their own friends (what the app offers)', async () => {
+  it('invited guests cannot invite their own friends to a private hangout (0028: host only)', async () => {
     const host = await createUser({ verified: true });
     const guest = await createUser({ verified: true });
     const friend = await createUser({ verified: true });
@@ -152,8 +152,8 @@ describe('other writes that must go through the RPCs (local Supabase)', () => {
     await befriend(host, guest);
     await befriend(guest, friend);
     await invite(host, guest, event.id);
-    await invite(guest, friend, event.id);
-    expect((await getEvent(friend, event.id)).length).toBe(1);
+    await expect(invite(guest, friend, event.id)).rejects.toThrow('Only the host can invite people to a private hangout');
+    expect(await getEvent(friend, event.id)).toEqual([]);
   });
 
   it('a banned attendee cannot post messages', async () => {
