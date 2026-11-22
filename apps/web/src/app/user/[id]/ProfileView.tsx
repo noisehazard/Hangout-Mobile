@@ -16,7 +16,7 @@ const REPORT_THANKS = 'Thanks — our team will take a look.';
 type Load = { id: string } & ({ profile: PublicProfile } | { error: string; notFound: boolean });
 
 function memberSince(iso: string): string {
-  return `Member since ${new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })}`;
+  return `Member since ${new Date(iso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`;
 }
 
 /** A polite live region message that clears itself. */
@@ -169,7 +169,10 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
     void run(() => api.block(profile.id), "Couldn't block this user. Try again.");
   };
 
+  const reportInFlight = useRef(false);
   const report = async (reason: ReportReason) => {
+    if (reportInFlight.current) return;
+    reportInFlight.current = true;
     setBusy(true);
     setReportError(null);
     try {
@@ -179,6 +182,7 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
     } catch (e) {
       setReportError(errorMessage(e, "Couldn't send your report. Try again."));
     } finally {
+      reportInFlight.current = false;
       setBusy(false);
     }
   };
@@ -234,8 +238,13 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
           </button>
         )}
         {rel === 'outgoing' && (
-          <button type="button" className="btn" disabled>
-            Request sent
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={busy}
+            onClick={() => void run(() => api.removeFriend(profile.id), "Couldn't withdraw the request. Try again.")}
+          >
+            Requested
           </button>
         )}
         {rel === 'incoming' && profile.requestId && (

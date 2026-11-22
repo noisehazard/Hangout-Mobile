@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { type PublicProfile, ReportInputSchema } from '@hangout/shared';
+import { pgErrorCode } from '../db/pg-errors';
 import type { Claims } from '../auth/jwt-verifier';
 import { type StorageUrls, storageUrls } from '../common/storage-url';
 import { ENV, type Env } from '../config/env';
@@ -31,11 +32,17 @@ export class UsersService {
   }
 
   async setBlocked(claims: Claims, id: string, on: boolean): Promise<void> {
-    await this.db.asCaller(claims, (tx) =>
-      on
-        ? tx.execute(sql`select public.block_user(p_target => ${id}::uuid)`)
-        : tx.execute(sql`select public.unblock_user(p_target => ${id}::uuid)`),
-    );
+    try {
+      await this.db.asCaller(claims, (tx) =>
+        on
+          ? tx.execute(sql`select public.block_user(p_target => ${id}::uuid)`)
+          : tx.execute(sql`select public.unblock_user(p_target => ${id}::uuid)`),
+      );
+    } catch (e) {
+      // foreign_key_violation: there is no such profile to block
+      if (pgErrorCode(e) === '23503') throw new NotFoundException(PROFILE_NOT_FOUND);
+      throw e;
+    }
   }
 
   async report(claims: Claims, body: unknown): Promise<void> {

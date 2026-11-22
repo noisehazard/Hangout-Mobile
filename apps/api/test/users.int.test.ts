@@ -102,13 +102,23 @@ describe('users, reports and me (profiles)', () => {
     await block(b, a);
     const res = await call('get', `/v1/users/${b.id}`, a.token);
     expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("This profile isn't available.");
     expect(JSON.stringify(res.body)).not.toContain(b.handle);
     expect(JSON.stringify(res.body)).not.toContain('avatars');
   });
 
   it('an unknown user is a 404', async () => {
     const a = await createUser({ verified: true });
-    expect((await call('get', `/v1/users/${ZERO}`, a.token)).status).toBe(404);
+    const res = await call('get', `/v1/users/${ZERO}`, a.token);
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("This profile isn't available.");
+  });
+
+  it('blocking a UUID with no profile is a 404, not a 500', async () => {
+    const a = await createUser({ verified: true });
+    const res = await call('put', `/v1/users/${ZERO}/block`, a.token);
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe("This profile isn't available.");
   });
 
   it('i_blocked: stripped fields, handle kept', async () => {

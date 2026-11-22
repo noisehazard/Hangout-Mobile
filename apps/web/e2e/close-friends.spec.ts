@@ -9,7 +9,7 @@ import { latestCode } from "./mailpit";
  * Close friends on the local stack: A and B become friends, A stars B and posts a "Close friends" hangout, B sees
  * it on Discover and joins (no "Invite friends" for a guest), A unstars B and B (already in) can still open it,
  * and C, a plain friend of A, never sees it. Handles are the generated ones, read from the /you page.
- * Phone-sized pages so the bottom tabs (and their You sheet) are the shell.
+ * Phone-sized pages so the bottom tabs are the shell.
  */
 
 const rand = () => randomBytes(4).toString("hex");

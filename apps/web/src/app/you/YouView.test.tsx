@@ -76,6 +76,33 @@ describe('YouView', () => {
     expect(setMe).toHaveBeenCalledWith({ ...me, handle: 'newdax' });
   });
 
+  it('handle field allows 20 characters and Save is off until the handle changes', async () => {
+    const user = userEvent.setup();
+    render(<YouView />);
+    const input = screen.getByLabelText('Handle');
+    expect(input).toHaveAttribute('maxLength', '20');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await user.type(input, 'x');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await user.type(input, '{Backspace}');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('does not setMe after the page unmounted', async () => {
+    let resolve!: (v: unknown) => void;
+    api.updateMe.mockReturnValue(new Promise((r) => (resolve = r)));
+    const user = userEvent.setup();
+    const { unmount } = render(<YouView />);
+    const input = screen.getByLabelText('Handle');
+    await user.clear(input);
+    await user.type(input, 'newdax');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    unmount();
+    resolve({ ...me, handle: 'newdax' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(setMe).not.toHaveBeenCalled();
+  });
+
   it('a taken handle shows the server text and keeps the typed value', async () => {
     api.updateMe.mockRejectedValue(new ApiError('user_error', 'That handle is taken', 400));
     const user = userEvent.setup();
@@ -140,7 +167,9 @@ describe('YouView', () => {
     expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
     expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
     expect(screen.getByRole('link', { name: 'Delete account' })).toHaveAttribute('href', '/delete-account');
-    expect(screen.getByRole('link', { name: 'Help & feedback' }).getAttribute('href')).toMatch(/^mailto:/);
+    const href = screen.getByRole('link', { name: 'Help & feedback' }).getAttribute('href') ?? '';
+    expect(href).toMatch(/^mailto:[^?]+\?subject=Hangout%20feedback&body=/);
+    expect(decodeURIComponent(href.split('body=')[1] ?? '')).toBe('\n\n---\nHandle: @dax');
   });
 
   it('Sign out calls signOut', async () => {

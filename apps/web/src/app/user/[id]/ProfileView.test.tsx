@@ -1,5 +1,5 @@
 import { ApiError, type PublicProfile } from '@hangout/shared';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -76,13 +76,19 @@ describe('ProfileView', () => {
     api.getProfile.mockResolvedValue(profile({ relationship: 'outgoing' }));
     await user.click(add);
     expect(api.sendFriendRequest).toHaveBeenCalledWith('ana');
-    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Requested' })).toBeEnabled();
   });
 
-  it('outgoing: Request sent is disabled', async () => {
+  it('outgoing: Requested withdraws the request and refreshes', async () => {
+    const user = userEvent.setup();
     api.getProfile.mockResolvedValue(profile({ relationship: 'outgoing' }));
+    api.removeFriend.mockResolvedValue(undefined);
     render(<ProfileView id={ID} />);
-    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeDisabled();
+    const requested = await screen.findByRole('button', { name: 'Requested' });
+    api.getProfile.mockResolvedValue(profile({ relationship: 'none' }));
+    await user.click(requested);
+    expect(api.removeFriend).toHaveBeenCalledWith(ID);
+    expect(await screen.findByRole('button', { name: 'Add friend' })).toBeInTheDocument();
   });
 
   it('incoming: Accept uses the request id and refreshes', async () => {
@@ -253,5 +259,22 @@ describe('ProfileView', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Report user' }));
     await user.click(screen.getByRole('button', { name: 'Safety concern' }));
     await waitFor(() => expect(more).toHaveFocus());
+  });
+
+  it('report: a second submit while one is in flight is ignored', async () => {
+    const user = userEvent.setup();
+    let resolve!: () => void;
+    api.report.mockReturnValue(new Promise<void>((r) => (resolve = r)));
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Report user' }));
+    const spam = screen.getByRole('button', { name: 'Spam or scam' });
+    // Both clicks land before React re-renders the buttons as disabled.
+    act(() => {
+      spam.click();
+      spam.click();
+    });
+    expect(api.report).toHaveBeenCalledTimes(1);
+    await act(async () => resolve());
   });
 });

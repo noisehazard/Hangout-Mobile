@@ -48,6 +48,15 @@ function YouPage() {
   const [toast, showToast] = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // Only apply a profile update if this page is still mounted for the same signed-in user.
+  const current = useRef(userId);
+  useEffect(() => {
+    current.current = userId;
+    return () => {
+      current.current = '';
+    };
+  }, [userId]);
+
   // Fill the field once the profile arrives, without overwriting what the user has typed since.
   const filled = useRef(!!me);
   useEffect(() => {
@@ -72,14 +81,16 @@ function YouPage() {
     };
   }, []);
 
+  const cleanHandle = handle.trim().replace(/^@+/, '').trim();
   const saveHandle = async (e: FormEvent) => {
     e.preventDefault();
-    const clean = handle.trim().replace(/^@+/, '').trim();
+    const clean = cleanHandle;
     if (!clean || saving) return;
     setSaving(true);
     setHandleError(null);
     try {
-      setMe(await api.updateMe({ handle: clean }));
+      const updated = await api.updateMe({ handle: clean });
+      if (current.current === userId) setMe(updated);
       setHandle(clean);
       showToast('Saved');
     } catch (err) {
@@ -97,7 +108,8 @@ function YouPage() {
     setPhotoError(null);
     try {
       const url = await uploadAvatar(file, userId);
-      setMe(await api.updateMe({ avatarUrl: url }));
+      const updated = await api.updateMe({ avatarUrl: url });
+      if (current.current === userId) setMe(updated);
       showToast('Photo updated');
     } catch (err) {
       setPhotoError(errorMessage(err, "Couldn't upload that photo. Try another image."));
@@ -111,7 +123,8 @@ function YouPage() {
     setPhotoBusy(true);
     setPhotoError(null);
     try {
-      setMe(await api.updateMe({ avatarUrl: null }));
+      const updated = await api.updateMe({ avatarUrl: null });
+      if (current.current === userId) setMe(updated);
       await removeAvatar(userId).catch(() => {}); // the profile no longer points at it; a leftover file is harmless
       showToast('Photo removed');
     } catch (err) {
@@ -130,6 +143,9 @@ function YouPage() {
       setListError(errorMessage(err, "Couldn't unblock. Try again."));
     }
   };
+
+  const supportBody = `\n\n---\nHandle: @${me?.handle ?? 'unknown'}`;
+  const supportHref = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Hangout feedback')}&body=${encodeURIComponent(supportBody)}`;
 
   const initial = (me?.handle ?? '?').slice(0, 1).toUpperCase();
 
@@ -187,12 +203,12 @@ function YouPage() {
             id="you-handle"
             className="field"
             value={handle}
-            maxLength={30}
+            maxLength={20}
             autoCapitalize="none"
             autoCorrect="off"
             onChange={(e) => setHandle(e.target.value)}
           />
-          <button type="submit" className="btn btn-small" disabled={saving || !handle.trim()}>
+          <button type="submit" className="btn btn-small" disabled={saving || !cleanHandle || cleanHandle === me?.handle}>
             Save
           </button>
         </form>
@@ -256,7 +272,7 @@ function YouPage() {
       <section className="you-section you-links">
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
-        <a href={`mailto:${SUPPORT_EMAIL}`}>Help &amp; feedback</a>
+        <a href={supportHref}>Help &amp; feedback</a>
         <Link href="/delete-account">Delete account</Link>
         <div>
           <button type="button" className="btn-ghost" onClick={() => void signOut()}>
