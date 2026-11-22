@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,6 +26,8 @@ import {
 import { Friend, FriendRequest } from '@/data/friendMappers';
 import { EventInvite, listMyInvites, respondInvite } from '@/data/invites';
 import { Avatar } from '@/components/Avatar';
+import { atHandle } from '@/lib/atHandle';
+import { toggleStar } from '@/lib/closeFriendStar';
 import { userMessage } from '@/lib/errors';
 import { openUserProfile } from '@/lib/nav';
 import { toast } from '@/lib/toast';
@@ -49,6 +51,9 @@ export default function FriendsScreen() {
   const [loading, setLoading] = useState(true);
   const [handle, setHandle] = useState('');
   const [adding, setAdding] = useState(false);
+  // Friends whose star request is in flight; their star ignores taps until it settles.
+  const starring = useRef(new Set<string>());
+  const [starBusy, setStarBusy] = useState<ReadonlySet<string>>(() => new Set());
 
   const load = useCallback(async () => {
     try {
@@ -110,23 +115,20 @@ export default function FriendsScreen() {
     }
   }
 
-  async function toggleClose(friend: Friend) {
-    const was = closeIds.includes(friend.id);
-    setCloseIds((ids) => (was ? ids.filter((i) => i !== friend.id) : [...ids, friend.id]));
-    try {
-      if (was) await removeCloseFriend(friend.id);
-      else {
-        await addCloseFriend(friend.id);
-        toast.success(`@${friend.handle} can now see your private parties.`);
-      }
-    } catch (e) {
-      setCloseIds((ids) => (was ? [...ids, friend.id] : ids.filter((i) => i !== friend.id)));
-      toast.error(userMessage(e, "Couldn't update your close friends.", 'toggleCloseFriend'));
-    }
+  function toggleClose(friend: Friend) {
+    void toggleStar(starring.current, friend.id, closeIds.includes(friend.id), {
+      add: addCloseFriend,
+      remove: removeCloseFriend,
+      apply: (id, on) =>
+        setCloseIds((ids) => (on ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((i) => i !== id))),
+      onPendingChange: setStarBusy,
+      onAdded: () => toast.success(`${atHandle(friend.handle)} can now see your private parties.`),
+      onError: (e) => toast.error(userMessage(e, "Couldn't update your close friends.", 'toggleCloseFriend')),
+    });
   }
 
   function confirmRemove(friend: Friend) {
-    Alert.alert('Remove friend', `Remove @${friend.handle} from your friends?`, [
+    Alert.alert('Remove friend', `Remove ${atHandle(friend.handle)} from your friends?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -196,7 +198,7 @@ export default function FriendsScreen() {
                 <View key={inv.inviteId} style={styles.row}>
                   <View style={styles.flex}>
                     <Text style={styles.handleText}>{inv.eventTitle}</Text>
-                    <Text style={styles.status}>from @{inv.inviterHandle}</Text>
+                    <Text style={styles.status}>from {atHandle(inv.inviterHandle)}</Text>
                   </View>
                   <Pressable
                     style={styles.accept}
@@ -224,7 +226,7 @@ export default function FriendsScreen() {
                   <Pressable onPress={() => openUserProfile(r.requesterId)}>
                     <Avatar uri={r.avatarUrl} handle={r.handle} size={48} color={avatarColor(r.requesterId)} />
                   </Pressable>
-                  <Text style={styles.handleText}>@{r.handle}</Text>
+                  <Text style={styles.handleText}>{atHandle(r.handle)}</Text>
                   <Pressable style={styles.accept} onPress={() => respond(r.id, true)}>
                     <Text style={styles.acceptText}>Accept</Text>
                   </Pressable>
@@ -250,6 +252,8 @@ export default function FriendsScreen() {
                   <Pressable
                     key={value}
                     onPress={() => setFilter(value)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: filter === value }}
                     style={[styles.filterChip, filter === value && styles.filterChipActive]}
                   >
                     <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>
@@ -259,7 +263,7 @@ export default function FriendsScreen() {
                 ))}
               </View>
             )}
-            {filter === 'close' && friends.length > 0 && (
+            {friends.length > 0 && (
               <Text style={styles.status}>
                 Close friends can find your private parties on their map and join right away. Nobody
                 is told they&apos;re on your list.
@@ -267,6 +271,8 @@ export default function FriendsScreen() {
             )}
             {friends.length === 0 ? (
               <Text style={styles.empty}>No friends yet — add someone by their @handle.</Text>
+            ) : filter === 'close' && !friends.some((f) => closeIds.includes(f.id)) ? (
+              <Text style={styles.empty}>Star friends to add them.</Text>
             ) : (
               friends
                 .filter((f) => filter === 'all' || closeIds.includes(f.id))
@@ -288,7 +294,7 @@ export default function FriendsScreen() {
                       {out && <View style={styles.presenceDot} />}
                     </Pressable>
                     <View style={styles.flex}>
-                      <Text style={styles.handleText}>@{f.handle}</Text>
+                      <Text style={styles.handleText}>{atHandle(f.handle)}</Text>
                       <Text style={[styles.status, out && styles.statusActive]}>
                         {out ? `At ${f.activeEventTitle}` : 'Free'}
                       </Text>
@@ -296,11 +302,13 @@ export default function FriendsScreen() {
                     <Pressable
                       hitSlop={10}
                       onPress={() => toggleClose(f)}
+                      disabled={starBusy.has(f.id)}
                       accessibilityRole="button"
+                      accessibilityState={{ selected: isClose, busy: starBusy.has(f.id), disabled: starBusy.has(f.id) }}
                       accessibilityLabel={
                         isClose
-                          ? `Remove @${f.handle} from close friends`
-                          : `Add @${f.handle} to close friends`
+                          ? `Remove ${atHandle(f.handle)} from close friends`
+                          : `Add ${atHandle(f.handle)} to close friends`
                       }
                     >
                       <Ionicons

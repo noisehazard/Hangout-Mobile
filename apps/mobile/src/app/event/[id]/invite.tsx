@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Friend } from '@/data/friendMappers';
 import { listFriends } from '@/data/friends';
 import { inviteFriend } from '@/data/invites';
+import { atHandle } from '@/lib/atHandle';
 import { userMessage } from '@/lib/errors';
 import { toast } from '@/lib/toast';
 import { Colors, Spacing } from '@/theme';
@@ -61,7 +62,7 @@ export default function InviteScreen() {
       ) : (
         friends.map((f) => (
           <View key={f.id} style={styles.row}>
-            <Text style={styles.handle}>@{f.handle}</Text>
+            <Text style={styles.handle}>{atHandle(f.handle)}</Text>
             <Pressable
               style={[styles.invite, invited[f.id] && styles.invited]}
               onPress={() => invite(f.id)}

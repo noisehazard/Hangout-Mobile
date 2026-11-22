@@ -386,11 +386,14 @@ section 4 to that run.
   missing. It adds the private close-friends list and **widens what `private`
   (shown as "Invite only" today, "Close friends" once the apps update) means**:
   the host's close friends now see private hangouts on their map and can join
-  without an invite, and an invitee who declined loses access. Only the host can
-  invite to a private hangout now (`Only the host can invite people to a private
-  hangout`); installed phone builds that offer guests an Invite button on a
-  private hangout will show that error. No RPC's name, arguments or result
-  columns change.
+  without an invite, and an invitee who declined loses access (the host inviting
+  them again makes it a fresh pending invite and notifies them again). Only the
+  host can invite to a private hangout now (`Only the host can invite people to
+  a private hangout`), and **only invites the host sent open a private hangout**:
+  invites a guest sent to a private hangout before 0028 stop granting access
+  (anyone who already joined stays in). Installed phone builds that offer guests
+  an Invite button on a private hangout will show that error. No RPC's name,
+  arguments or result columns change.
 - **Re-running migrations:** re-running any migration older than `0028` means
   re-running `0026`, `0027` and then `0028` right after it, in that order (0026
   redefines `invite_friend`, older files redefine the readers and grants 0027
