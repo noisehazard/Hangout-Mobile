@@ -13,7 +13,9 @@ import {
   createEvent,
   createUser,
   deleteSeededUsers,
+  insertInviteRow,
   invite,
+  inviteNotificationCount,
   join,
   removeCloseFriend,
   respondInvite,
@@ -86,6 +88,41 @@ describe('close friends and private parties (local Supabase)', () => {
     await respondInvite(I, E, false);
     expect(await sees(I, E)).toBe(false);
     expect(await getEvent(I, E)).toEqual([]);
+  });
+
+  it('re-inviting after a decline makes it pending again: it shows in nearby_events and get_event, and the invitee is notified again', async () => {
+    const { H, I, E } = await fixture();
+    expect(await inviteNotificationCount(I, E)).toBe(1);
+    await respondInvite(I, E, false);
+    expect(await sees(I, E)).toBe(false);
+
+    await inviteFriend(H, E, I);
+    expect(await sees(I, E)).toBe(true);
+    expect((await getEvent(I, E)).length).toBe(1);
+    const rows = await query(I, sql`select status from public.event_invites where event_id = ${E}::uuid and invitee_id = auth.uid()`);
+    expect(rows).toEqual([{ status: 'pending' }]);
+    expect(await inviteNotificationCount(I, E)).toBe(2);
+
+    // Inviting again while it is pending changes nothing and sends nothing.
+    await inviteFriend(H, E, I);
+    expect(await inviteNotificationCount(I, E)).toBe(2);
+  });
+
+  it('a private party opens only for an invite the host sent, not one a guest sent', async () => {
+    const { H, C, E } = await fixture();
+    const [guestInvitee, hostInvitee] = await Promise.all([
+      createUser({ verified: true }),
+      createUser({ verified: true }),
+    ]);
+    await befriend(C, guestInvitee);
+    await befriend(H, hostInvitee);
+    // invite_friend refuses guests on a private party now; this is a row from before 0028.
+    await insertInviteRow(E, C, guestInvitee);
+    await expectShutOut(guestInvitee, E);
+
+    await insertInviteRow(E, H, hostInvitee);
+    expect(await sees(hostInvitee, E)).toBe(true);
+    expect((await getEvent(hostInvitee, E)).length).toBe(1);
   });
 
   it('unstarred close friend loses it; one who joined first keeps get_event, list_attendees and messages but not nearby_events', async () => {

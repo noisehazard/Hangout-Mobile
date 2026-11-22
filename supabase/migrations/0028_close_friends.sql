@@ -111,7 +111,12 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 
 -- ---------------------------------------------------------------------------
--- can_access_event_row: private = close friends + invited (not declined)
+-- can_access_event_row: private = close friends + invited by the host (not
+-- declined)
+--
+-- Only an invite the host sent counts. Invites a guest sent before 0028 made
+-- private hangouts host-only-invite stop opening the hangout; anyone who
+-- already joined keeps access through can_access_event's attendee branch.
 --
 -- Same signature as 0018; only the private branch changes. The close-friend
 -- part also requires p_event_id to be a real private hangout of p_host_id, so
@@ -143,6 +148,7 @@ returns boolean language sql stable security definer set search_path = public as
                or exists (
                  select 1 from public.event_invites i
                  where i.event_id = p_event_id and i.invitee_id = auth.uid()
+                   and i.inviter_id = p_host_id
                    and i.status <> 'declined')));
 $$;
 
@@ -225,11 +231,25 @@ begin
           or (f.requester_id = p_friend_id and f.addressee_id = auth.uid()))) then
     raise exception 'You can only invite friends';
   end if;
+  -- A declined invite grants nothing since 0028, so inviting again turns it
+  -- back into a fresh pending invite (and trg_notify_event_invite_again tells
+  -- the invitee). A pending or accepted invite is left as it is.
   insert into public.event_invites (event_id, inviter_id, invitee_id)
   values (p_event_id, auth.uid(), p_friend_id)
-  on conflict (event_id, invitee_id) do nothing;
+  on conflict (event_id, invitee_id) do update
+    set status = 'pending', inviter_id = excluded.inviter_id, created_at = now()
+    where public.event_invites.status = 'declined';
 end;
 $$;
+
+-- A declined invite turned back into a pending one notifies the invitee the
+-- same way a new invite does (0016's notify_event_invite). respond_invite
+-- only moves pending to accepted or declined, so only a re-invite fires this.
+drop trigger if exists trg_notify_event_invite_again on public.event_invites;
+create trigger trg_notify_event_invite_again after update on public.event_invites
+  for each row
+  when (old.status = 'declined' and new.status = 'pending')
+  execute function public.notify_event_invite();
 
 -- ---------------------------------------------------------------------------
 -- The owner's RPCs

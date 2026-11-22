@@ -24,8 +24,12 @@ applied.
 To apply one migration by hand (stdin, from the repo root):
 
 ```
-docker exec -i supabase_db_HangoutAI psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/0028_close_friends.sql
+docker exec -i supabase_db_HangoutAI psql -1 -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/migrations/0028_close_friends.sql
 ```
+
+`-1` runs the whole file as one transaction, so a failure partway through
+rolls everything back instead of leaving the migration half applied. Keep
+`-v ON_ERROR_STOP=1` with it: without it psql carries on past the error.
 
 Re-running any older migration by hand means re-running `0026`, `0027` and
 then `0028` right after it, in that order (older files redefine RPCs and grants

@@ -277,6 +277,27 @@ export async function respondInvite(user: SeededUser, eventId: string, accept: b
   });
 }
 
+/**
+ * Writes an invite row directly (as the superuser), skipping invite_friend's checks, e.g. a
+ * guest-sent invite to a private hangout from before 0028 made those host-only.
+ */
+export async function insertInviteRow(eventId: string, inviter: SeededUser, invitee: SeededUser): Promise<void> {
+  await su().query('insert into public.event_invites (event_id, inviter_id, invitee_id) values ($1, $2, $3)', [
+    eventId,
+    inviter.id,
+    invitee.id,
+  ]);
+}
+
+/** How many invite notifications for `eventId` are queued for `invitee` (read as the superuser). */
+export async function inviteNotificationCount(invitee: SeededUser, eventId: string): Promise<number> {
+  const r = await su().query(
+    "select count(*)::int as n from public.notification_outbox where recipient_id = $1 and data->>'type' = 'event_invite' and data->>'url' = $2",
+    [invitee.id, `/event/${eventId}`],
+  );
+  return (r.rows[0] as { n: number }).n;
+}
+
 /** Sets the ban flag directly (as the superuser), e.g. to ban someone after they joined. */
 export async function setBanned(user: SeededUser, banned: boolean): Promise<void> {
   await su().query('update public.profiles set banned = $2 where id = $1', [user.id, banned]);
