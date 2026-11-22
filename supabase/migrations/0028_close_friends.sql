@@ -113,7 +113,11 @@ $$;
 -- ---------------------------------------------------------------------------
 -- can_access_event_row: private = close friends + invited (not declined)
 --
--- Same signature as 0018; only the private branch changes. can_access_event
+-- Same signature as 0018; only the private branch changes. The close-friend
+-- part also requires p_event_id to be a real private hangout of p_host_id, so
+-- calling this with a made-up or non-private event id can't reveal whose list
+-- the caller is on; only seeing an actual private party does. The host branch
+-- comes first, so create_event's INSERT ... RETURNING (0018) is unaffected. can_access_event
 -- (0027) is left alone: its attendee branch is why someone who joined keeps
 -- the detail, attendees and chat after being unstarred.
 -- ---------------------------------------------------------------------------
@@ -131,7 +135,11 @@ returns boolean language sql stable security definer set search_path = public as
                 or (f.requester_id = p_host_id and f.addressee_id = auth.uid()))))
       or (p_visibility = 'private'
           and not public.is_blocked_with(p_host_id)
-          and (public.is_close_friend_of(p_host_id)
+          and ((public.is_close_friend_of(p_host_id)
+                and exists (
+                  select 1 from public.events e
+                  where e.id = p_event_id and e.host_id = p_host_id
+                    and e.visibility = 'private'))
                or exists (
                  select 1 from public.event_invites i
                  where i.event_id = p_event_id and i.invitee_id = auth.uid()
@@ -270,14 +278,16 @@ $$;
 -- Grants
 -- ---------------------------------------------------------------------------
 
-revoke all on function public.is_close_friend_of(uuid) from public, anon;
+-- is_close_friend_of is called only inside security definer functions
+-- (can_access_event_row); granting it to clients would let anyone ask whose
+-- list they are on.
+revoke all on function public.is_close_friend_of(uuid) from public, anon, authenticated;
 revoke all on function public.can_access_event_row(uuid, text, uuid) from public, anon;
 revoke all on function public.nearby_events(double precision, double precision, integer) from public, anon;
 revoke all on function public.invite_friend(uuid, uuid) from public, anon;
 revoke all on function public.add_close_friend(uuid) from public, anon;
 revoke all on function public.remove_close_friend(uuid) from public, anon;
 revoke all on function public.list_close_friend_ids() from public, anon;
-grant execute on function public.is_close_friend_of(uuid) to authenticated;
 grant execute on function public.can_access_event_row(uuid, text, uuid) to authenticated;
 grant execute on function public.nearby_events(double precision, double precision, integer) to authenticated;
 grant execute on function public.invite_friend(uuid, uuid) to authenticated;

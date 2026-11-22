@@ -197,9 +197,28 @@ describe('close friends and private parties (local Supabase)', () => {
                  has_function_privilege('anon', 'public.remove_close_friend(uuid)', 'execute') as remove,
                  has_function_privilege('anon', 'public.list_close_friend_ids()', 'execute') as list,
                  has_function_privilege('anon', 'public.is_close_friend_of(uuid)', 'execute') as is_cf,
-                 has_function_privilege('authenticated', 'public.add_close_friend(uuid)', 'execute') as auth_add`,
+                 has_function_privilege('authenticated', 'public.add_close_friend(uuid)', 'execute') as auth_add,
+                 has_function_privilege('authenticated', 'public.is_close_friend_of(uuid)', 'execute') as auth_is_cf`,
     );
-    expect(rows[0]).toEqual({ add: false, remove: false, list: false, is_cf: false, auth_add: true });
+    expect(rows[0]).toEqual({ add: false, remove: false, list: false, is_cf: false, auth_add: true, auth_is_cf: false });
+  });
+
+  it('a close friend cannot probe whose list they are on without a real private party', async () => {
+    const { H, C, E } = await fixture();
+    const { id: publicEvent } = await createEvent(H, { visibility: 'public', precision: 'exact', ...TRUE_POINT });
+    const probe = async (eventId: string | null) =>
+      (
+        await query(
+          C,
+          eventId
+            ? sql`select public.can_access_event_row(${H.id}::uuid, 'private', ${eventId}::uuid) as ok`
+            : sql`select public.can_access_event_row(${H.id}::uuid, 'private', gen_random_uuid()) as ok`,
+        )
+      )[0].ok;
+    expect(await probe(null)).toBe(false);
+    expect(await probe(publicEvent)).toBe(false);
+    expect(await probe(E)).toBe(true); // control: the real private party
+    await expect(query(C, sql`select public.is_close_friend_of(${H.id}::uuid)`)).rejects.toThrow();
   });
 
   it('result columns unchanged', async () => {
