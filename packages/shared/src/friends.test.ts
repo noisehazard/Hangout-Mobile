@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { FriendSchema, InviteFriendInputSchema, SendFriendRequestInputSchema } from './friends';
+import { atHandle, FriendSchema, InviteFriendInputSchema, SendFriendRequestInputSchema } from './friends';
 
 const ID = '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c';
 
@@ -28,8 +28,20 @@ describe('friends contracts', () => {
     const bad = SendFriendRequestInputSchema.safeParse({ handle: '' });
     expect(bad.success).toBe(false);
     expect(SendFriendRequestInputSchema.safeParse({ handle: ' @ ' }).success).toBe(false);
-    expect(SendFriendRequestInputSchema.safeParse({ handle: 'a'.repeat(31) }).success).toBe(false);
     if (!bad.success) expect(bad.error.issues[0]?.message).toBe('Enter a handle');
+  });
+
+  it('SendFriendRequestInputSchema says how long a handle may be', () => {
+    expect(SendFriendRequestInputSchema.safeParse({ handle: 'a'.repeat(30) }).success).toBe(true);
+    const long = SendFriendRequestInputSchema.safeParse({ handle: 'a'.repeat(31) });
+    expect(long.success).toBe(false);
+    if (!long.success) expect(long.error.issues[0]?.message).toBe('Handles are at most 30 characters');
+  });
+
+  it('atHandle falls back to "friend" when there is no handle', () => {
+    expect(atHandle('ana')).toBe('@ana');
+    expect(atHandle(null)).toBe('friend');
+    expect(atHandle('')).toBe('friend');
   });
 
   it('InviteFriendInputSchema needs a uuid', () => {

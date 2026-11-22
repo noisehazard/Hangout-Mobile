@@ -2,7 +2,7 @@
 
 import './friends.css';
 
-import type { Friend, FriendRequest, Invite } from '@hangout/shared';
+import { atHandle, type Friend, type FriendRequest, type Invite } from '@hangout/shared';
 import Link from 'next/link';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -52,6 +52,10 @@ function FriendsPage() {
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
+  // Friends whose star request is in flight: a second tap waits, so two requests can't land
+  // out of order and leave the star showing the opposite of what the server has.
+  const [starring, setStarring] = useState<ReadonlySet<string>>(() => new Set());
+  const starringRef = useRef(new Set<string>());
 
   useEffect(() => {
     let live = true;
@@ -110,6 +114,9 @@ function FriendsPage() {
     );
 
   const star = async (f: Friend) => {
+    if (starringRef.current.has(f.id)) return;
+    starringRef.current.add(f.id);
+    setStarring(new Set(starringRef.current));
     const on = !f.closeFriend;
     const set = (value: boolean) =>
       setFriends((list) => list?.map((x) => (x.id === f.id ? { ...x, closeFriend: value } : x)) ?? null);
@@ -117,15 +124,18 @@ function FriendsPage() {
     set(on);
     try {
       await api.setCloseFriend(f.id, on);
-      if (on) showToast(`@${f.handle} can now see your private parties.`);
+      if (on) showToast(`${atHandle(f.handle)} can now see your private parties.`);
     } catch (e) {
       set(!on);
       setActionError(errorMessage(e, "Couldn't update your close friends. Try again."));
+    } finally {
+      starringRef.current.delete(f.id);
+      setStarring(new Set(starringRef.current));
     }
   };
 
   const remove = (f: Friend) => {
-    if (!window.confirm(`Remove @${f.handle} from your friends?`)) return;
+    if (!window.confirm(`Remove ${atHandle(f.handle)} from your friends?`)) return;
     void run(
       () => api.removeFriend(f.id),
       "Couldn't remove this friend. Try again.",
@@ -186,7 +196,7 @@ function FriendsPage() {
               <li key={r.id} className="friends-row">
                 <Avatar handle={r.from.handle} url={r.from.avatarUrl} />
                 <span className="friends-main">
-                  <span className="friends-handle">@{r.from.handle}</span>
+                  <span className="friends-handle">{atHandle(r.from.handle)}</span>
                 </span>
                 <button type="button" className="btn btn-small" onClick={() => void accept(r)}>
                   Accept
@@ -220,7 +230,7 @@ function FriendsPage() {
                   <Link href={`/e/${i.hangout.id}`} className="friends-handle">
                     {i.hangout.title}
                   </Link>
-                  <span className="muted friends-sub">from @{i.fromHandle}</span>
+                  <span className="muted friends-sub">from {atHandle(i.fromHandle)}</span>
                 </span>
                 <button
                   type="button"
@@ -263,7 +273,7 @@ function FriendsPage() {
               </button>
             </div>
           </div>
-          {filter === 'close' && <p className="muted">{EXPLAINER}</p>}
+          <p className="muted">{EXPLAINER}</p>
           {shown.length === 0 ? (
             <p className="muted">
               {filter === 'close' ? 'Star friends to add them.' : 'No friends yet. Add someone by their handle.'}
@@ -274,7 +284,7 @@ function FriendsPage() {
                 <li key={f.id} className="friends-row">
                   <Avatar handle={f.handle} url={f.avatarUrl} />
                   <span className="friends-main">
-                    <span className="friends-handle">@{f.handle}</span>
+                    <span className="friends-handle">{atHandle(f.handle)}</span>
                     {f.activeHangout && (
                       <span className="muted friends-sub">
                         at <Link href={`/e/${f.activeHangout.id}`}>{f.activeHangout.title}</Link>
@@ -285,8 +295,12 @@ function FriendsPage() {
                     type="button"
                     className="friends-star"
                     aria-pressed={f.closeFriend}
+                    aria-busy={starring.has(f.id) || undefined}
+                    disabled={starring.has(f.id)}
                     aria-label={
-                      f.closeFriend ? `Remove @${f.handle} from close friends` : `Add @${f.handle} to close friends`
+                      f.closeFriend
+                        ? `Remove ${atHandle(f.handle)} from close friends`
+                        : `Add ${atHandle(f.handle)} to close friends`
                     }
                     onClick={() => void star(f)}
                   >

@@ -353,7 +353,10 @@ export function EventForm({ initial, onSubmit }: Props) {
             {noCloseFriends && (
               <p className="muted form-hint">
                 You haven&apos;t picked any close friends yet.{' '}
-                <Link href="/friends">Pick close friends</Link>
+                {/* A new tab, so the unsaved form survives. */}
+                <Link href="/friends" target="_blank" rel="noopener">
+                  Pick close friends
+                </Link>
               </p>
             )}
           </>

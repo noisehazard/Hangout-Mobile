@@ -139,7 +139,11 @@ describe('EventForm', () => {
     expect(api.friends).not.toHaveBeenCalled();
     await user.click(screen.getByLabelText('Close friends'));
     expect(await screen.findByText("You haven't picked any close friends yet.")).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Pick close friends' })).toHaveAttribute('href', '/friends');
+    const pick = screen.getByRole('link', { name: 'Pick close friends' });
+    expect(pick).toHaveAttribute('href', '/friends');
+    // Opens in a new tab so the unsaved form isn't lost.
+    expect(pick).toHaveAttribute('target', '_blank');
+    expect(pick).toHaveAttribute('rel', 'noopener');
     await user.click(screen.getByLabelText('Public'));
     await user.click(screen.getByLabelText('Close friends'));
     expect(api.friends).toHaveBeenCalledTimes(1);

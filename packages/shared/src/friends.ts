@@ -38,7 +38,7 @@ export const SendFriendRequestInputSchema = z.object({
     .string()
     .trim()
     .transform((h) => h.replace(/^@/, '').trim())
-    .pipe(z.string().min(1, 'Enter a handle').max(30, 'Enter a handle')),
+    .pipe(z.string().min(1, 'Enter a handle').max(30, 'Handles are at most 30 characters')),
 });
 export type SendFriendRequestInput = z.infer<typeof SendFriendRequestInputSchema>;
 
@@ -46,3 +46,6 @@ export const InviteFriendInputSchema = z.object({
   friendId: z.string().uuid(),
 });
 export type InviteFriendInput = z.infer<typeof InviteFriendInputSchema>;
+
+/** `@handle` for use inside a sentence, or `friend` when the person has no handle yet. */
+export const atHandle = (handle: string | null | undefined): string => (handle ? `@${handle}` : 'friend');

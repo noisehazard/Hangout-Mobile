@@ -26,7 +26,7 @@ vi.mock('@/components/useRequireAuth', () => ({ useRequireAuth: () => gate }));
 
 import { FriendsView } from './FriendsView';
 
-const friend = (over: Partial<Friend> & { id: string; handle: string }): Friend => ({
+const friend = (over: Partial<Friend> & { id: string; handle: string | null }): Friend => ({
   avatarUrl: null,
   closeFriend: false,
   activeHangout: null,
@@ -82,6 +82,42 @@ describe('FriendsView', () => {
     await user.click(await screen.findByRole('button', { name: 'Add @bob to close friends' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Not your friend any more');
     expect(screen.getByRole('button', { name: 'Add @bob to close friends' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('a second tap while the star request is in flight does not call the API again', async () => {
+    let finish: (v: unknown) => void = () => {};
+    api.setCloseFriend.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const user = userEvent.setup();
+    render(<FriendsView />);
+    await user.click(await screen.findByRole('button', { name: 'Add @bob to close friends' }));
+    const busy = screen.getByRole('button', { name: 'Remove @bob from close friends' });
+    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    await user.click(busy);
+    expect(api.setCloseFriend).toHaveBeenCalledTimes(1);
+    finish({});
+    expect(await screen.findByRole('button', { name: 'Remove @bob from close friends' })).toBeEnabled();
+    expect(api.setCloseFriend).toHaveBeenCalledTimes(1);
+  });
+
+  it('the explainer shows above the list in the All view too', async () => {
+    render(<FriendsView />);
+    await screen.findByText('@ana');
+    expect(
+      screen.getByText(
+        "Close friends can find your private parties on their map and join right away. Nobody is told they're on your list.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('a friend with no handle never reads "@null"', async () => {
+    api.friends.mockResolvedValue({ friends: [friend({ id: 'f9', handle: null })] });
+    api.setCloseFriend.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<FriendsView />);
+    await user.click(await screen.findByRole('button', { name: 'Add friend to close friends' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('friend can now see your private parties.');
+    expect(document.body.textContent).not.toContain('@null');
   });
 
   it('close friends filter shows only starred friends and the explainer', async () => {
