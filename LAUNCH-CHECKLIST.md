@@ -423,10 +423,21 @@ section 4 to that run.
     and pg_get_functiondef('public.nearby_events(float8,float8,int)'::regprocedure) like '%can_access_event_row%'
     and pg_get_functiondef('public.invite_friend(uuid,uuid)'::regprocedure) like '%Only the host can invite%'
     and not has_function_privilege('anon', 'public.add_close_friend(uuid)', 'execute')
+    and (select relrowsecurity from pg_class where oid = 'public.close_friends'::regclass)
+    and not has_table_privilege('authenticated', 'public.close_friends', 'insert')
     as migration_0028_ok;
   ```
 
   `false` means 0028 was reverted: re-run `0026`, `0027`, then `0028`.
+- **Before merging the close-friends work: check it by hand on the Android emulator**
+  (`npx expo run:android`, two accounts, A and B). Make them friends, then on A: star
+  B on the Friends tab (toast `@handle can now see your private parties.`), post a
+  `Close friends` hangout, and confirm B sees it on the map and can join with no
+  invite and no `Invite friends` button. Unstar B: B, already in, can still open it.
+  A plain friend C must not see it. Also check the Close friends filter on the
+  Friends tab and the `Pick close friends` link on the create form when A has none.
+  The web version of this loop is automated (`apps/web/e2e/close-friends.spec.ts`);
+  the phone side has only unit tests.
 - Set `TRUST_PROXY_HOPS` on Render: **start with `1` and verify** by logging
   `req.ip` once on Render and checking it is your own IP. A wrong value either
   puts every visitor in one shared bucket (too low: the API sees Render's proxy

@@ -36,7 +36,7 @@ This is an npm-workspaces monorepo (Node 22, see `.nvmrc`).
 - `apps/api` — Hangout's own HTTP API (`@hangout/api`, NestJS). It connects to Postgres as the
   low-privilege `hangout_api` login and runs each request as the caller (`set local role`).
 - `apps/web` — the website (`@hangout/web`, Next.js): public privacy/terms pages, web account
-  deletion, and the browser app: Discover, the hangout page, create/edit and chat.
+  deletion, and the browser app: Discover, the hangout page, create/edit, chat and Friends (with close friends).
 - `packages/shared` — `@hangout/shared`: the API contract, error shapes, contact details and
   legal copy used by the phone app, the API and the website.
 - `supabase/` — migrations and edge functions (stays at the repo root).
