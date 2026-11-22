@@ -1,5 +1,6 @@
 'use client';
 
+import { atHandle } from '@hangout/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
@@ -55,7 +56,7 @@ export function Chat({ eventId, isGoing }: Props) {
                 <div className="chat-bubble">
                   {!own && (
                     <p className="chat-author">
-                      <Link href={`/user/${m.author.id}`}>{m.author.handle ? `@${m.author.handle}` : 'A member'}</Link>
+                      <Link href={`/user/${m.author.id}`}>{atHandle(m.author.handle)}</Link>
                     </p>
                   )}
                   <p className="chat-body">{m.body}</p>

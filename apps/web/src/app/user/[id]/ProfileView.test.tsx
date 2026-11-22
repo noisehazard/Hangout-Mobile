@@ -152,7 +152,7 @@ describe('ProfileView', () => {
     api.report.mockResolvedValue(undefined);
     render(<ProfileView id={ID} />);
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
-    await user.click(screen.getByRole('button', { name: 'Report user' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Report user' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Spam or scam' }));
     expect(api.report).toHaveBeenCalledWith({ targetType: 'user', targetId: ID, reason: 'Spam or scam' });
@@ -164,7 +164,7 @@ describe('ProfileView', () => {
     const user = userEvent.setup();
     render(<ProfileView id={ID} />);
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
-    await user.click(screen.getByRole('button', { name: 'Report user' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Report user' }));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api.report).not.toHaveBeenCalled();
@@ -178,7 +178,7 @@ describe('ProfileView', () => {
     api.getProfile.mockResolvedValue(
       profile({ relationship: 'i_blocked', verified: false, memberSince: null, mutualFriends: 0 }),
     );
-    await user.click(screen.getByRole('button', { name: 'Block user' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Block user' }));
     expect(window.confirm).toHaveBeenCalledWith("Block @ana? You won't see each other anymore.");
     expect(api.block).toHaveBeenCalledWith(ID);
     expect(await screen.findByRole('button', { name: 'Unblock' })).toBeInTheDocument();
@@ -189,7 +189,7 @@ describe('ProfileView', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<ProfileView id={ID} />);
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
-    await user.click(screen.getByRole('button', { name: 'Block user' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Block user' }));
     expect(api.block).not.toHaveBeenCalled();
   });
 
@@ -199,5 +199,59 @@ describe('ProfileView', () => {
     render(<ProfileView id={ID} />);
     await user.click(await screen.findByRole('button', { name: 'Add friend' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests.');
+  });
+
+  it('menu: opens with the first item focused, arrows move, Escape returns focus to the button', async () => {
+    const user = userEvent.setup();
+    render(<ProfileView id={ID} />);
+    const more = await screen.findByRole('button', { name: 'More actions' });
+    await user.click(more);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    const [report, block] = screen.getAllByRole('menuitem');
+    expect(report).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(block).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(report).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(block).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(more).toHaveFocus();
+  });
+
+  it('menu: an outside click closes it', async () => {
+    const user = userEvent.setup();
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('report dialog: focus moves in, Tab stays inside, and closing returns focus to the menu button', async () => {
+    const user = userEvent.setup();
+    render(<ProfileView id={ID} />);
+    const more = await screen.findByRole('button', { name: 'More actions' });
+    await user.click(more);
+    await user.click(screen.getByRole('menuitem', { name: 'Report user' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveFocus();
+    for (let i = 0; i < 6; i++) {
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await user.keyboard('{Escape}');
+    expect(more).toHaveFocus();
+  });
+
+  it('report dialog: focus returns to the menu button after a report is sent', async () => {
+    const user = userEvent.setup();
+    api.report.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    const more = await screen.findByRole('button', { name: 'More actions' });
+    await user.click(more);
+    await user.click(screen.getByRole('menuitem', { name: 'Report user' }));
+    await user.click(screen.getByRole('button', { name: 'Safety concern' }));
+    await waitFor(() => expect(more).toHaveFocus());
   });
 });

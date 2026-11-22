@@ -53,4 +53,10 @@ describe('Chat', () => {
     expect(await screen.findByRole('link', { name: '@maria' })).toHaveAttribute('href', '/user/x');
     expect(screen.queryByRole('link', { name: '@ion' })).toBeNull();
   });
+
+  it('an author with no handle reads "friend", linked', async () => {
+    api.messages.mockResolvedValue({ messages: [{ ...m(1, 'x', 'maria', 'Hi'), author: { id: 'x', handle: null, avatarUrl: null } }] });
+    render(<Chat eventId={EVENT} isGoing />);
+    expect(await screen.findByRole('link', { name: 'friend' })).toHaveAttribute('href', '/user/x');
+  });
 });

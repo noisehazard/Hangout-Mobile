@@ -4,7 +4,7 @@ import './profile.css';
 
 import { ApiError, atHandle, type PublicProfile, REPORT_REASONS, type ReportReason } from '@hangout/shared';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
 import { SignInRequired } from '@/components/SignInRequired';
 import { api } from '@/lib/api';
@@ -38,7 +38,9 @@ function ReportDialog({
   onClose,
   error,
   busy,
+  returnFocus,
 }: {
+  returnFocus: RefObject<HTMLElement | null>;
   onPick: (reason: ReportReason) => void;
   onClose: () => void;
   error: string | null;
@@ -51,7 +53,7 @@ function ReportDialog({
   });
 
   useEffect(() => {
-    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const trigger = returnFocus.current;
     dialog.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') return onCloseRef.current();
@@ -76,12 +78,12 @@ function ReportDialog({
       window.removeEventListener('keydown', onKey);
       trigger?.focus();
     };
-  }, []);
+  }, [returnFocus]);
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="report-title" tabIndex={-1} ref={dialog}>
-        <button type="button" className="dialog-close" aria-label="Close" onClick={onClose}>
+        <button type="button" className="dialog-close" aria-label="Cancel" onClick={onClose}>
           ×
         </button>
         <h2 id="report-title">Report user</h2>
@@ -109,6 +111,35 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
   const [reporting, setReporting] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuList = useRef<HTMLDivElement>(null);
+
+  // A real menu: focus the first item on open, close on an outside click.
+  useEffect(() => {
+    if (!menu) return;
+    menuList.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menuList.current?.contains(t) && !menuButton.current?.contains(t)) setMenu(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [menu]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setMenu(false);
+      menuButton.current?.focus();
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = [...(menuList.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
 
   const { relationship: rel } = profile;
   const name = atHandle(profile.handle);
@@ -254,19 +285,20 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
           <div className="profile-menu">
             <button
               type="button"
+              ref={menuButton}
               className="profile-menu-button"
               aria-label="More actions"
               aria-haspopup="menu"
               aria-expanded={menu}
               onClick={() => setMenu((m) => !m)}
-              onKeyDown={(e) => e.key === 'Escape' && setMenu(false)}
             >
               <span aria-hidden="true">⋯</span>
             </button>
             {menu && (
-              <div className="profile-menu-list" role="group" aria-label="Profile actions">
+              <div className="profile-menu-list" role="menu" aria-label="Profile actions" ref={menuList} onKeyDown={onMenuKey}>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setMenu(false);
                     setReportError(null);
@@ -275,7 +307,7 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
                 >
                   Report user
                 </button>
-                <button type="button" onClick={blockUser}>
+                <button type="button" role="menuitem" onClick={blockUser}>
                   Block user
                 </button>
               </div>
@@ -293,7 +325,11 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
         {toast}
       </div>
       {reporting && (
-        <ReportDialog onPick={(r) => void report(r)} onClose={() => setReporting(false)} error={reportError} busy={busy} />
+        <ReportDialog onPick={(r) => void report(r)} onClose={() => setReporting(false)}
+          error={reportError}
+          busy={busy}
+          returnFocus={menuButton}
+        />
       )}
     </main>
   );
