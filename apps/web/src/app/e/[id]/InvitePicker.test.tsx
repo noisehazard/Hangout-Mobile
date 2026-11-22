@@ -2,6 +2,7 @@ import type { Friend } from '@hangout/shared';
 import { ApiError } from '@hangout/shared';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { api } = vi.hoisted(() => ({ api: { friends: vi.fn(), inviteFriend: vi.fn() } }));
@@ -48,8 +49,10 @@ describe('InvitePicker', () => {
     );
     render(<InvitePicker eventId={EVENT} onClose={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Invite' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Only the host can invite people to a private hangout');
-    expect(screen.getByRole('button', { name: 'Invite' })).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Only the host can invite people to a private hangout');
+    expect(alert.closest('li')).toHaveTextContent('@ana');
+    expect(screen.getByRole('button', { name: 'Invite' })).toBeEnabled();
   });
 
   it('closes', async () => {
@@ -59,5 +62,31 @@ describe('InvitePicker', () => {
     render(<InvitePicker eventId={EVENT} onClose={onClose} />);
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('moves focus in, closes on Escape and returns focus to the trigger', async () => {
+    const user = userEvent.setup();
+    api.friends.mockResolvedValue({ friends: [ANA] });
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open</button>
+          {open && <InvitePicker eventId={EVENT} onClose={() => setOpen(false)} />}
+        </>
+      );
+    }
+    render(<Host />);
+    const trigger = screen.getByRole('button', { name: 'Open' });
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveFocus();
+    await screen.findByRole('button', { name: 'Invite' });
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
   });
 });
