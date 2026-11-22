@@ -70,6 +70,17 @@ export function Header() {
       </Link>
       <div className="header-search" data-slot="search" />
       <div className="header-actions">
+        <Link
+          href="/friends"
+          className="btn-ghost header-friends"
+          onClick={(e) => {
+            if (signedIn || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            openSignIn(() => router.push('/friends'));
+          }}
+        >
+          Friends
+        </Link>
         <button type="button" className="btn btn-small" onClick={() => requireAuth(() => router.push('/create'))}>
           + Create
         </button>

@@ -35,6 +35,17 @@ function renderTabs() {
   );
 }
 
+describe('BottomTabs Friends tab', () => {
+  it('links to /friends; signed out it opens the sign-in dialog', async () => {
+    const user = userEvent.setup();
+    renderTabs();
+    const link = screen.getByRole('link', { name: 'Friends' });
+    expect(link).toHaveAttribute('href', '/friends');
+    await user.click(link);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});
+
 describe('BottomTabs You tab', () => {
   it('opens the sign-in dialog when signed out', async () => {
     const user = userEvent.setup();

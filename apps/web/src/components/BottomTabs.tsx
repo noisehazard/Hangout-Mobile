@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 import { useSession, useSignInDialog } from './SessionProvider';
 
-/** Phone navigation. You is the account entry; Friends is app-only for now. */
+/** Phone navigation. You is the account entry; Create and Friends need an account. */
 export function BottomTabs() {
   const pathname = usePathname();
   const router = useRouter();
@@ -53,10 +53,18 @@ export function BottomTabs() {
         >
           Create
         </Link>
-        <span className="tab tab-disabled" aria-disabled="true">
+        <Link
+          href="/friends"
+          className="tab"
+          aria-current={pathname === '/friends' ? 'page' : undefined}
+          onClick={(e) => {
+            if (signedIn || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            openSignIn(() => router.push('/friends'));
+          }}
+        >
           Friends
-          <small>Coming soon</small>
-        </span>
+        </Link>
         <button
           type="button"
           className="tab tab-button"

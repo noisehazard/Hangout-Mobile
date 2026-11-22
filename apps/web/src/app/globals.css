@@ -73,6 +73,7 @@ a { color: var(--color-accent-strong); }
 .logo { font-size: 1.25rem; font-weight: 800; color: var(--color-accent-strong); text-decoration: none; }
 .header-search { flex: 1; min-width: 0; }
 .header-actions { display: flex; align-items: center; gap: var(--space-sm); }
+.header-friends { text-decoration: none; }
 .btn-small { padding: 8px var(--space-md); border-radius: 999px; }
 .btn-ghost {
   background: none; border: 1px solid var(--color-border); border-radius: 999px;
