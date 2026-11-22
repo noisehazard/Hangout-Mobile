@@ -194,6 +194,22 @@ describe('HangoutView signed in', () => {
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
   });
 
+  it('links the host and attendees to their profiles', async () => {
+    signedInAs(ME);
+    api.getEvent.mockResolvedValue(full());
+    render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    const host = await screen.findByRole('group', { name: 'Host' });
+    expect(within(host).getByRole('link', { name: /@maria/ })).toHaveAttribute('href', `/user/${HOST}`);
+    const going = screen.getByRole('region', { name: "Who's going" });
+    expect(within(going).getByRole('link', { name: '@ion' })).toHaveAttribute('href', `/user/${ME}`);
+  });
+
+  it('the public view has no profile links', () => {
+    signedOut();
+    const { container } = render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(container.querySelector('a[href^="/user/"]')).toBeNull();
+  });
+
   it('opens a hangout the public API hides (friends-only) once signed in', async () => {
     signedInAs(ME);
     api.getEvent.mockResolvedValue(full({ visibility: 'friends' }));

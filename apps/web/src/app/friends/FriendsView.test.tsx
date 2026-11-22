@@ -210,4 +210,13 @@ describe('FriendsView', () => {
     expect(screen.queryByText('@bob')).not.toBeInTheDocument();
     confirm.mockRestore();
   });
+
+  it('friend rows and request rows link to the profile', async () => {
+    api.friendRequests.mockResolvedValue({
+      requests: [{ id: 'r1', from: { id: 'u9', handle: 'carla', avatarUrl: null }, createdAt: '2030-01-01T00:00:00Z' }],
+    });
+    render(<FriendsView />);
+    expect(await screen.findByRole('link', { name: '@ana' })).toHaveAttribute('href', '/user/f1');
+    expect(screen.getByRole('link', { name: '@carla' })).toHaveAttribute('href', '/user/u9');
+  });
 });

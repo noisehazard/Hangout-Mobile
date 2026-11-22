@@ -3,6 +3,7 @@
 import './hangout.css';
 
 import { ApiError, type EventDetail, type Person, type PublicEventDetail } from '@hangout/shared';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { useSession } from '@/components/SessionProvider';
@@ -170,7 +171,9 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
             <Avatar person={event.host} size={48} />
             <div>
               <p className="hangout-host-label">Hosted by</p>
-              <p className="hangout-host-name">{personName(event.host)}</p>
+              <p className="hangout-host-name">
+                <Link href={`/user/${event.host.id}`}>{personName(event.host)}</Link>
+              </p>
             </div>
           </div>
 
@@ -201,7 +204,7 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
               {event.attendees.map((p) => (
                 <li key={p.id}>
                   <Avatar person={p} />
-                  <span>{personName(p)}</span>
+                  <Link href={`/user/${p.id}`}>{personName(p)}</Link>
                   {p.id === event.host.id && <small className="muted">Host</small>}
                 </li>
               ))}

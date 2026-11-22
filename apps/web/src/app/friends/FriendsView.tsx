@@ -196,7 +196,9 @@ function FriendsPage() {
               <li key={r.id} className="friends-row">
                 <Avatar handle={r.from.handle} url={r.from.avatarUrl} />
                 <span className="friends-main">
-                  <span className="friends-handle">{atHandle(r.from.handle)}</span>
+                  <Link href={`/user/${r.from.id}`} className="friends-handle">
+                    {atHandle(r.from.handle)}
+                  </Link>
                 </span>
                 <button type="button" className="btn btn-small" onClick={() => void accept(r)}>
                   Accept
@@ -284,7 +286,9 @@ function FriendsPage() {
                 <li key={f.id} className="friends-row">
                   <Avatar handle={f.handle} url={f.avatarUrl} />
                   <span className="friends-main">
-                    <span className="friends-handle">{atHandle(f.handle)}</span>
+                    <Link href={`/user/${f.id}`} className="friends-handle">
+                      {atHandle(f.handle)}
+                    </Link>
                     {f.activeHangout && (
                       <span className="muted friends-sub">
                         at <Link href={`/e/${f.activeHangout.id}`}>{f.activeHangout.title}</Link>

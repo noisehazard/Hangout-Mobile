@@ -46,4 +46,11 @@ describe('Chat', () => {
     expect(screen.getByText('Join to chat')).toBeInTheDocument();
     expect(screen.queryByLabelText('Message')).toBeNull();
   });
+
+  it('links another author to their profile but not your own', async () => {
+    api.messages.mockResolvedValue({ messages: [m(1, 'x', 'maria', 'Hi'), m(2, ME, 'ion', 'Yo')] });
+    render(<Chat eventId={EVENT} isGoing />);
+    expect(await screen.findByRole('link', { name: '@maria' })).toHaveAttribute('href', '/user/x');
+    expect(screen.queryByRole('link', { name: '@ion' })).toBeNull();
+  });
 });

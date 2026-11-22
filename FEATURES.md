@@ -62,6 +62,7 @@ Four bottom tabs: **Discover**, **Create**, **Friends**, **You**.
 - Remove a friend.
 - **Event invites** — invite an accepted friend to an event; invitee sees an **Event invites** section on the Friends tab and can **Join** (joins the event) or **Ignore**. Invite screen reachable from the event detail.
 - **Public profiles** — tap anyone (attendee list, friends, chat) to open their profile: avatar, handle, verified badge, member-since, and mutual-friends count, with relationship-aware actions (add / accept / remove friend, block, report).
+- **Public profiles on the web** — `/user/<id>` (sign-in required) shows avatar, handle, verified tick, member-since and mutual friends, with the primary action for the relationship (edit, add friend, request sent, accept/decline, friends and remove) and a menu to report (Inappropriate, Spam or scam, Safety concern) or block. Someone who blocked you is a 404; someone you blocked shows only their handle and Unblock. Friend rows, requests, the host and attendees on a hangout, and chat authors link there; logged-out views never do.
 - **Activity feed** — a bell button on the Friends tab opens `/activity`, a time-sorted feed of friends hosting or joining live/upcoming hangouts; tap a row for the event, tap an avatar for the profile.
 
 ## Notifications

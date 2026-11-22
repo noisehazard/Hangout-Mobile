@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import { useSession } from '@/components/SessionProvider';
@@ -52,7 +53,11 @@ export function Chat({ eventId, isGoing }: Props) {
             return (
               <div key={m.id} className={own ? 'chat-row chat-own' : 'chat-row'}>
                 <div className="chat-bubble">
-                  {!own && <p className="chat-author">{m.author.handle ? `@${m.author.handle}` : 'A member'}</p>}
+                  {!own && (
+                    <p className="chat-author">
+                      <Link href={`/user/${m.author.id}`}>{m.author.handle ? `@${m.author.handle}` : 'A member'}</Link>
+                    </p>
+                  )}
                   <p className="chat-body">{m.body}</p>
                 </div>
               </div>

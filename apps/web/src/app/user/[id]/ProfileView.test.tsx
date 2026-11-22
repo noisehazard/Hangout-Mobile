@@ -1,0 +1,203 @@
+import { ApiError, type PublicProfile } from '@hangout/shared';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { api, gate } = vi.hoisted(() => ({
+  api: {
+    getProfile: vi.fn(),
+    sendFriendRequest: vi.fn(),
+    acceptFriendRequest: vi.fn(),
+    declineFriendRequest: vi.fn(),
+    removeFriend: vi.fn(),
+    block: vi.fn(),
+    unblock: vi.fn(),
+    report: vi.fn(),
+  },
+  gate: vi.fn(),
+}));
+let sessionState: { session: unknown; me: unknown; loading: boolean; signOut: () => Promise<void> };
+
+vi.mock('@/lib/api', () => ({ api }));
+vi.mock('@/components/SessionProvider', () => ({ useSession: () => sessionState }));
+vi.mock('@/components/useRequireAuth', () => ({ useRequireAuth: () => gate }));
+
+import { ProfileView } from './ProfileView';
+
+const ID = '44444444-4444-4444-8444-444444444444';
+const profile = (over: Partial<PublicProfile> = {}): PublicProfile => ({
+  id: ID,
+  handle: 'ana',
+  avatarUrl: null,
+  verified: true,
+  memberSince: '2026-03-15T10:00:00.000Z',
+  mutualFriends: 2,
+  relationship: 'none',
+  requestId: null,
+  ...over,
+});
+
+beforeEach(() => {
+  for (const fn of Object.values(api)) fn.mockReset();
+  gate.mockReset();
+  sessionState = { session: { user: { id: 'me', is_anonymous: false } }, me: null, loading: false, signOut: vi.fn() };
+  api.getProfile.mockResolvedValue(profile());
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+});
+
+describe('ProfileView', () => {
+  it('signed out shows sign-in required and does not load', () => {
+    sessionState = { session: null, me: null, loading: false, signOut: vi.fn() };
+    render(<ProfileView id={ID} />);
+    expect(screen.getByText('Sign in to see this profile')).toBeInTheDocument();
+    expect(api.getProfile).not.toHaveBeenCalled();
+  });
+
+  it('shows handle, member since and mutual friends', async () => {
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByRole('heading', { name: /@ana/ })).toBeInTheDocument();
+    expect(screen.getByText('Member since March 2026')).toBeInTheDocument();
+    expect(screen.getByText('2 mutual friends')).toBeInTheDocument();
+    expect(screen.getByLabelText('Verified')).toBeInTheDocument();
+  });
+
+  it('404 shows not available, with no handle', async () => {
+    api.getProfile.mockRejectedValue(new ApiError('not_found', "This profile isn't available.", 404));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByText("This profile isn't available.")).toBeInTheDocument();
+    expect(screen.queryByText('@ana')).toBeNull();
+  });
+
+  it('none: Add friend sends a request by handle and refreshes', async () => {
+    const user = userEvent.setup();
+    api.sendFriendRequest.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    const add = await screen.findByRole('button', { name: 'Add friend' });
+    api.getProfile.mockResolvedValue(profile({ relationship: 'outgoing' }));
+    await user.click(add);
+    expect(api.sendFriendRequest).toHaveBeenCalledWith('ana');
+    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeDisabled();
+  });
+
+  it('outgoing: Request sent is disabled', async () => {
+    api.getProfile.mockResolvedValue(profile({ relationship: 'outgoing' }));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByRole('button', { name: 'Request sent' })).toBeDisabled();
+  });
+
+  it('incoming: Accept uses the request id and refreshes', async () => {
+    const user = userEvent.setup();
+    api.getProfile.mockResolvedValue(profile({ relationship: 'incoming', requestId: 'r1' }));
+    api.acceptFriendRequest.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    const accept = await screen.findByRole('button', { name: 'Accept' });
+    api.getProfile.mockResolvedValue(profile({ relationship: 'friends' }));
+    await user.click(accept);
+    expect(api.acceptFriendRequest).toHaveBeenCalledWith('r1');
+    expect(await screen.findByText('Friends ✓')).toBeInTheDocument();
+  });
+
+  it('incoming: Decline uses the request id', async () => {
+    const user = userEvent.setup();
+    api.getProfile.mockResolvedValue(profile({ relationship: 'incoming', requestId: 'r1' }));
+    api.declineFriendRequest.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+    expect(api.declineFriendRequest).toHaveBeenCalledWith('r1');
+  });
+
+  it('friends: Friends ✓ and Remove friend after confirm', async () => {
+    const user = userEvent.setup();
+    api.getProfile.mockResolvedValue(profile({ relationship: 'friends' }));
+    api.removeFriend.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByText('Friends ✓')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove friend' }));
+    expect(window.confirm).toHaveBeenCalledWith('Remove @ana from your friends?');
+    expect(api.removeFriend).toHaveBeenCalledWith(ID);
+  });
+
+  it('self: Edit your profile links to /you, no menu', async () => {
+    api.getProfile.mockResolvedValue(profile({ relationship: 'self' }));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByRole('link', { name: 'Edit your profile' })).toHaveAttribute('href', '/you');
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+  });
+
+  it('i_blocked shows only handle and Unblock', async () => {
+    const user = userEvent.setup();
+    api.getProfile.mockResolvedValue(
+      profile({ relationship: 'i_blocked', avatarUrl: null, verified: false, memberSince: null, mutualFriends: 0 }),
+    );
+    api.unblock.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByRole('heading', { name: /@ana/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Member since/)).toBeNull();
+    expect(screen.queryByText(/mutual friend/)).toBeNull();
+    expect(screen.queryByLabelText('Verified')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add friend' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Unblock' }));
+    expect(api.unblock).toHaveBeenCalledWith(ID);
+  });
+
+  it('uses the word friend when the handle is null', async () => {
+    api.getProfile.mockResolvedValue(profile({ handle: null, relationship: 'friends' }));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByRole('heading', { name: /^friend/ })).toBeInTheDocument();
+  });
+
+  it('report: pick a reason sends it and shows the toast', async () => {
+    const user = userEvent.setup();
+    api.report.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Report user' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Spam or scam' }));
+    expect(api.report).toHaveBeenCalledWith({ targetType: 'user', targetId: ID, reason: 'Spam or scam' });
+    expect(await screen.findByText('Thanks — our team will take a look.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('report dialog closes on Escape without reporting', async () => {
+    const user = userEvent.setup();
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Report user' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.report).not.toHaveBeenCalled();
+  });
+
+  it('block: confirm then block() and the profile refreshes', async () => {
+    const user = userEvent.setup();
+    api.block.mockResolvedValue(undefined);
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    api.getProfile.mockResolvedValue(
+      profile({ relationship: 'i_blocked', verified: false, memberSince: null, mutualFriends: 0 }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Block user' }));
+    expect(window.confirm).toHaveBeenCalledWith("Block @ana? You won't see each other anymore.");
+    expect(api.block).toHaveBeenCalledWith(ID);
+    expect(await screen.findByRole('button', { name: 'Unblock' })).toBeInTheDocument();
+  });
+
+  it('block declined does nothing', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('button', { name: 'Block user' }));
+    expect(api.block).not.toHaveBeenCalled();
+  });
+
+  it('shows the API message when an action fails', async () => {
+    const user = userEvent.setup();
+    api.sendFriendRequest.mockRejectedValue(new ApiError('bad_request', 'Too many requests.', 400));
+    render(<ProfileView id={ID} />);
+    await user.click(await screen.findByRole('button', { name: 'Add friend' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests.');
+  });
+});
