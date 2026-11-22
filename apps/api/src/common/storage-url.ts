@@ -67,6 +67,23 @@ export function readableStorageUrl(
   return storageObjectHref(base, supabaseUrl, bucket) === null ? null : raw;
 }
 
+/**
+ * Write-side check for an avatar: exactly `<origin>/storage/v1/object/public/avatars/<ownerId>/avatar.jpg?v=<1-15 digits>`,
+ * compared on the raw string so nothing (extra path, query, fragment, spaces) can ride along.
+ * Returns the URL, or null when it is anything else.
+ */
+export function ownAvatarHref(raw: string, supabaseUrl: string, ownerId: string): string | null {
+  let origin: string;
+  try {
+    origin = new URL(supabaseUrl).origin;
+  } catch {
+    return null;
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)) return null;
+  const prefix = `${origin}/storage/v1/object/public/avatars/${ownerId}/avatar.jpg?v=`;
+  return raw.startsWith(prefix) && /^\d{1,15}$/.test(raw.slice(prefix.length)) ? raw : null;
+}
+
 export type StorageUrls = {
   photo: (raw: string | null | undefined) => string | null;
   avatar: (raw: string | null | undefined) => string | null;

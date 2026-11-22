@@ -24,6 +24,14 @@ import {
   InvitesListSchema,
 } from './friends';
 import { type Me, MeSchema } from './me';
+import {
+  BlockedListSchema,
+  type BlockedUser,
+  type PublicProfile,
+  PublicProfileSchema,
+  type ReportInput,
+  type UpdateMeInput,
+} from './profiles';
 import { type TimeWindow, timeWindowRange } from './time-window';
 import type { Vibe } from './vibes';
 
@@ -36,6 +44,12 @@ export type BrowseQuery = { bbox: BBox; window: TimeWindow; vibe?: Vibe };
 export type ApiClient = {
   getMe(): Promise<Me>;
   deleteMe(): Promise<void>;
+  updateMe(input: UpdateMeInput): Promise<Me>;
+  getProfile(id: string): Promise<PublicProfile>;
+  block(id: string): Promise<void>;
+  unblock(id: string): Promise<void>;
+  report(input: ReportInput): Promise<void>;
+  blocked(): Promise<{ blocked: BlockedUser[] }>;
   browsePublic(q: BrowseQuery): Promise<PublicEventList>;
   getPublicEvent(id: string, k?: string): Promise<PublicEventDetail>;
   browse(q: BrowseQuery): Promise<EventList>;
@@ -146,6 +160,24 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     },
     async deleteMe() {
       await request('DELETE', '/me');
+    },
+    async updateMe(input) {
+      return parse(await request('PATCH', '/me', { body: input }), MeSchema);
+    },
+    async getProfile(id) {
+      return parse(await request('GET', `/users/${encodeURIComponent(id)}`), PublicProfileSchema);
+    },
+    async block(id) {
+      await request('PUT', `/users/${encodeURIComponent(id)}/block`);
+    },
+    async unblock(id) {
+      await request('DELETE', `/users/${encodeURIComponent(id)}/block`);
+    },
+    async report(input) {
+      await request('POST', '/reports', { body: input });
+    },
+    async blocked() {
+      return parse(await request('GET', '/me/blocked'), BlockedListSchema);
     },
     async browsePublic(q) {
       const res = await request('GET', `/public/events${browseQs(q)}`, {

@@ -1,5 +1,5 @@
-import { Controller, Delete, Get, HttpCode, Inject, UnauthorizedException } from '@nestjs/common';
-import type { EventList, Me } from '@hangout/shared';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Patch, UnauthorizedException } from '@nestjs/common';
+import type { BlockedUser, EventList, Me } from '@hangout/shared';
 import { CurrentClaims } from '../auth/claims.decorator';
 import type { Claims } from '../auth/jwt-verifier';
 import { EventsService } from '../events/events.service';
@@ -26,6 +26,16 @@ export class MeController {
   @Get()
   getMe(@CurrentClaims() claims: Claims): Promise<Me> {
     return this.me.getMe(requireUser(claims));
+  }
+
+  @Patch()
+  updateMe(@CurrentClaims() claims: Claims, @Body() body: unknown): Promise<Me> {
+    return this.me.updateMe(requireUser(claims), body);
+  }
+
+  @Get('blocked')
+  blocked(@CurrentClaims() claims: Claims): Promise<{ blocked: BlockedUser[] }> {
+    return this.me.blocked(requireUser(claims));
   }
 
   @Delete()

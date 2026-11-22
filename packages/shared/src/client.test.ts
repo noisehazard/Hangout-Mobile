@@ -222,6 +222,15 @@ describe('friends client methods', () => {
     ['removeFriend', (c) => c.removeFriend(ID), 'DELETE', `/friends/${ID}`],
     ['setCloseFriend on', (c) => c.setCloseFriend(ID, true), 'PUT', `/friends/${ID}/close`],
     ['setCloseFriend off', (c) => c.setCloseFriend(ID, false), 'DELETE', `/friends/${ID}/close`],
+    ['block', (c) => c.block(ID), 'PUT', `/users/${ID}/block`],
+    ['unblock', (c) => c.unblock(ID), 'DELETE', `/users/${ID}/block`],
+    [
+      'report',
+      (c) => c.report({ targetType: 'user', targetId: ID, reason: 'Spam or scam' }),
+      'POST',
+      '/reports',
+      { targetType: 'user', targetId: ID, reason: 'Spam or scam' },
+    ],
     ['acceptInvite', (c) => c.acceptInvite(ID), 'POST', `/invites/${ID}/accept`],
     ['declineInvite', (c) => c.declineInvite(ID), 'POST', `/invites/${ID}/decline`],
     [
@@ -271,5 +280,46 @@ describe('friends client methods', () => {
     const err = await client.sendFriendRequest('zzz').catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.message).toBe('No such handle');
+  });
+});
+
+describe('profile client methods', () => {
+  const ID = '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c';
+  const call = (fetchMock: ReturnType<typeof vi.fn>) => {
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    return { url, method: init.method, body: init.body };
+  };
+
+  it('getProfile reads GET /users/:id', async () => {
+    const body = {
+      id: ID,
+      handle: 'ana',
+      avatarUrl: null,
+      verified: false,
+      memberSince: null,
+      mutualFriends: 0,
+      relationship: 'none',
+      requestId: null,
+    };
+    const { client, fetchMock } = make('abc', json(body));
+    expect(await client.getProfile(ID)).toEqual(body);
+    expect(call(fetchMock)).toMatchObject({ method: 'GET', url: `https://api.test/users/${ID}` });
+  });
+
+  it('blocked reads GET /me/blocked', async () => {
+    const { client, fetchMock } = make('abc', json({ blocked: [{ id: ID, handle: 'a', avatarUrl: null }] }));
+    expect((await client.blocked()).blocked).toHaveLength(1);
+    expect(call(fetchMock)).toMatchObject({ method: 'GET', url: 'https://api.test/me/blocked' });
+  });
+
+  it('updateMe PATCHes /me and returns the refreshed Me', async () => {
+    const me = { id: ID, handle: 'new', verified: false, isAdmin: false, avatarUrl: null, isAnonymous: false };
+    const { client, fetchMock } = make('abc', json(me));
+    expect(await client.updateMe({ handle: 'new' })).toEqual(me);
+    expect(call(fetchMock)).toEqual({
+      method: 'PATCH',
+      url: 'https://api.test/me',
+      body: JSON.stringify({ handle: 'new' }),
+    });
   });
 });

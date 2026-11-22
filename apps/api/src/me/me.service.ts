@@ -1,10 +1,13 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { Me } from '@hangout/shared';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { type BlockedUser, type Me, UpdateMeInputSchema } from '@hangout/shared';
 import { sql } from 'drizzle-orm';
 import type { Claims } from '../auth/jwt-verifier';
-import { type StorageUrls, storageUrls } from '../common/storage-url';
+import { ownAvatarHref, type StorageUrls, storageUrls } from '../common/storage-url';
 import { ENV, type Env } from '../config/env';
 import { DbService } from '../db/db.service';
+import { type BlockedRow, toBlocked } from '../users/users.mappers';
+
+export const BAD_AVATAR = "That isn't a valid avatar";
 
 type ProfileRow = {
   id: string;
@@ -20,7 +23,7 @@ export class MeService {
 
   constructor(
     @Inject(DbService) private readonly db: DbService,
-    @Inject(ENV) env: Env,
+    @Inject(ENV) private readonly env: Env,
   ) {
     this.urls = storageUrls(env.SUPABASE_URL);
   }
@@ -42,6 +45,35 @@ export class MeService {
       avatarUrl: this.urls.avatar(row.avatar_url),
       isAnonymous: claims.isAnonymous,
     };
+  }
+
+  /** Changes the handle and/or avatar in one transaction, then returns the refreshed `Me`. */
+  async updateMe(claims: Claims, body: unknown): Promise<Me> {
+    // Check the raw avatar value first: the schema only knows "string or null".
+    const rawAvatar = (body as { avatarUrl?: unknown } | null)?.avatarUrl;
+    if (rawAvatar !== undefined && rawAvatar !== null) {
+      if (typeof rawAvatar !== 'string' || !claims.sub || !ownAvatarHref(rawAvatar, this.env.SUPABASE_URL, claims.sub)) {
+        throw new BadRequestException(BAD_AVATAR);
+      }
+    }
+    const r = UpdateMeInputSchema.safeParse(body);
+    if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Invalid request body');
+    const { handle, avatarUrl } = r.data;
+    await this.db.asCaller(claims, async (tx) => {
+      if (handle !== undefined) await tx.execute(sql`select public.set_handle(p_handle => ${handle})`);
+      if (avatarUrl !== undefined) {
+        await tx.execute(sql`update public.profiles set avatar_url = ${avatarUrl} where id = auth.uid()`);
+      }
+    });
+    return this.getMe(claims);
+  }
+
+  async blocked(claims: Claims): Promise<{ blocked: BlockedUser[] }> {
+    const rows = await this.db.asCaller(claims, async (tx) => {
+      const r = await tx.execute(sql`select * from public.list_blocked()`);
+      return r.rows as BlockedRow[];
+    });
+    return { blocked: rows.map((r) => toBlocked(r, this.urls)) };
   }
 
   /** Deletes the caller's account; everything they own cascades from auth.users. */
