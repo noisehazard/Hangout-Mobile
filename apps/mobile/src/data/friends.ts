@@ -27,3 +27,16 @@ export async function removeFriend(friendId: string): Promise<void> {
   const { error } = await supabase.rpc('remove_friend', { p_friend_id: friendId });
   if (error) throw error;
 }
+export async function addCloseFriend(friendId: string): Promise<void> {
+  const { error } = await supabase.rpc('add_close_friend', { p_friend_id: friendId });
+  if (error) throw error;
+}
+export async function removeCloseFriend(friendId: string): Promise<void> {
+  const { error } = await supabase.rpc('remove_close_friend', { p_friend_id: friendId });
+  if (error) throw error;
+}
+export async function listCloseFriendIds(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('list_close_friend_ids');
+  if (error) throw error;
+  return (data as { friend_id: string }[]).map((r) => r.friend_id);
+}

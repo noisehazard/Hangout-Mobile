@@ -7,6 +7,7 @@ import {
 import { forwardRef, useCallback } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { friendsLabel } from '@/lib/friendsLabel';
 import { HangoutEvent } from '@/types/event';
 
 type Props = {
@@ -35,6 +36,7 @@ function EventCard({
   onJoin: (id: string) => void;
   onOpenDetails?: (id: string) => void;
 }) {
+  const friendsText = friendsLabel(event.friendsGoing, event.startTime, event.endsAt);
   return (
     <Pressable
       style={({ pressed }) => [styles.card, pressed && onOpenDetails && styles.cardPressed]}
@@ -67,11 +69,7 @@ function EventCard({
         <Text style={styles.meta}>👥 {event.attendeeCount} going</Text>
       </View>
 
-      {event.friendsGoing > 0 && (
-        <Text style={styles.friendsGoing}>
-          👥 {event.friendsGoing} friend{event.friendsGoing === 1 ? '' : 's'} going
-        </Text>
-      )}
+      {friendsText && <Text style={styles.friendsGoing}>{friendsText}</Text>}
 
       <Text style={[styles.openness, event.openToStrangers ? styles.open : styles.closed]}>
         {event.openToStrangers

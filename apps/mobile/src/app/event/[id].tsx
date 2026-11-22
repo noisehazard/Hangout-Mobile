@@ -30,6 +30,7 @@ import {
   joinEventByLink,
   leaveEvent,
 } from '@/data/events';
+import { friendsLabel } from '@/lib/friendsLabel';
 import { eventShareMessage, eventShareUrl } from '@/lib/links';
 import { repeatOptions } from '@/lib/repeat';
 import { blockUser, submitReport } from '@/data/safety';
@@ -275,6 +276,7 @@ export default function EventDetailScreen() {
   }
 
   const isHost = session?.user.id === event.hostId;
+  const friendsText = friendsLabel(event.friendsGoing, event.startTime, event.endsAt);
   const joined = attendees.some((a) => a.profileId === session?.user.id);
 
   return (
@@ -330,14 +332,10 @@ export default function EventDetailScreen() {
             {event.theme && <Text style={styles.meta}>✨ {event.theme}</Text>}
             {event.visibility !== 'public' && (
               <Text style={styles.meta}>
-                🔒 {event.visibility === 'friends' ? 'Friends only' : 'Invite only'}
+                🔒 {event.visibility === 'friends' ? 'Friends only' : 'Close friends'}
               </Text>
             )}
-            {event.friendsGoing > 0 && (
-              <Text style={styles.friendsGoing}>
-                👥 {event.friendsGoing} friend{event.friendsGoing === 1 ? '' : 's'} going
-              </Text>
-            )}
+            {friendsText && <Text style={styles.friendsGoing}>{friendsText}</Text>}
             <Text style={[styles.openness, event.openToStrangers ? styles.open : styles.closed]}>
               {event.openToStrangers
                 ? '👋 Open to meeting new people'
@@ -351,7 +349,7 @@ export default function EventDetailScreen() {
             locked={needsVerification(profile)}
           />
 
-          {!needsVerification(profile) && (
+          {!needsVerification(profile) && (event.visibility !== 'private' || isHost) && (
             <Pressable
               style={({ pressed }) => [styles.inviteButton, pressed && styles.pressed]}
               onPress={() => router.push(`/event/${id}/invite` as unknown as Href)}

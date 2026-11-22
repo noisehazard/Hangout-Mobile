@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +18,7 @@ import {
 
 import { LocationPickerMap } from '@/components/LocationPickerMap';
 import { endsAtFromPreset } from '@/data/eventMappers';
+import { listCloseFriendIds } from '@/data/friends';
 import { VIBES } from '@/data/vibes';
 import { userMessage } from '@/lib/errors';
 import { PlaceResult, reverseGeocode, searchPlaces } from '@/lib/geocode';
@@ -76,6 +78,19 @@ export function EventForm({ initial, defaultCenter, submitLabel, onSubmit }: Pro
   const [openToStrangers, setOpenToStrangers] = useState(initial?.openToStrangers ?? true);
   const [visibility, setVisibility] = useState<EventVisibility>(initial?.visibility ?? 'public');
   const [submitting, setSubmitting] = useState(false);
+  const [noCloseFriends, setNoCloseFriends] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    listCloseFriendIds()
+      .then((ids) => {
+        if (!cancelled) setNoCloseFriends(ids.length === 0);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [point, setPoint] = useState({
     latitude: initial?.latitude ?? defaultCenter.latitude,
@@ -280,7 +295,7 @@ export function EventForm({ initial, defaultCenter, submitLabel, onSubmit }: Pro
         {([
           ['public', 'Public'],
           ['friends', 'Friends only'],
-          ['private', 'Invite only'],
+          ['private', 'Close friends'],
         ] as const).map(([value, label]) => {
           const active = visibility === value;
           return (
@@ -294,6 +309,25 @@ export function EventForm({ initial, defaultCenter, submitLabel, onSubmit }: Pro
           );
         })}
       </View>
+      {visibility === 'private' && (
+        <View>
+          <Text style={styles.switchHint}>
+            Only your close friends and people you invite can see and join this.
+          </Text>
+          {noCloseFriends && (
+            <Text style={styles.switchHint}>
+              You haven&apos;t picked any close friends yet.{' '}
+              <Text
+                style={styles.linkText}
+                accessibilityRole="link"
+                onPress={() => router.push('/friends')}
+              >
+                Pick close friends
+              </Text>
+            </Text>
+          )}
+        </View>
+      )}
 
       <View style={styles.switchRow}>
         <View style={styles.flex}>
@@ -466,6 +500,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
   },
   switchTitle: { fontSize: 15, fontWeight: '600', color: Colors.text },
+  linkText: { color: Colors.accent, fontWeight: '600' },
   switchHint: { fontSize: 13, color: Colors.textMuted, marginTop: 2 },
   postButton: {
     flexDirection: 'row',

@@ -14,8 +14,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  addCloseFriend,
+  listCloseFriendIds,
   listFriendRequests,
   listFriends,
+  removeCloseFriend,
   removeFriend,
   respondFriendRequest,
   sendFriendRequest,
@@ -41,17 +44,21 @@ export default function FriendsScreen() {
   const [friends, setFriends] = useState<Friend[]>([]);
   const [requests, setRequests] = useState<FriendRequest[]>([]);
   const [invites, setInvites] = useState<EventInvite[]>([]);
+  const [closeIds, setCloseIds] = useState<string[]>([]);
+  const [filter, setFilter] = useState<'all' | 'close'>('all');
   const [loading, setLoading] = useState(true);
   const [handle, setHandle] = useState('');
   const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [reqs, frs, invs] = await Promise.all([
+      const [reqs, frs, invs, close] = await Promise.all([
         listFriendRequests(),
         listFriends(),
         listMyInvites(),
+        listCloseFriendIds(),
       ]);
+      setCloseIds(close);
       setRequests(reqs);
       setFriends(frs);
       setInvites(invs);
@@ -100,6 +107,21 @@ export default function FriendsScreen() {
       if (accept) router.push({ pathname: '/event/[id]', params: { id: eventId } });
     } catch (e) {
       toast.error(userMessage(e, "Couldn't update that invite.", 'respondToInvite'));
+    }
+  }
+
+  async function toggleClose(friend: Friend) {
+    const was = closeIds.includes(friend.id);
+    setCloseIds((ids) => (was ? ids.filter((i) => i !== friend.id) : [...ids, friend.id]));
+    try {
+      if (was) await removeCloseFriend(friend.id);
+      else {
+        await addCloseFriend(friend.id);
+        toast.success(`@${friend.handle} can now see your private parties.`);
+      }
+    } catch (e) {
+      setCloseIds((ids) => (was ? [...ids, friend.id] : ids.filter((i) => i !== friend.id)));
+      toast.error(userMessage(e, "Couldn't update your close friends.", 'toggleCloseFriend'));
     }
   }
 
@@ -219,10 +241,37 @@ export default function FriendsScreen() {
             <Text style={styles.sectionLabel}>
               {friends.length > 0 ? `Your friends · ${friends.length}` : 'Your friends'}
             </Text>
+            {friends.length > 0 && (
+              <View style={styles.filterRow}>
+                {([
+                  ['all', 'All'],
+                  ['close', 'Close friends'],
+                ] as const).map(([value, label]) => (
+                  <Pressable
+                    key={value}
+                    onPress={() => setFilter(value)}
+                    style={[styles.filterChip, filter === value && styles.filterChipActive]}
+                  >
+                    <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {filter === 'close' && friends.length > 0 && (
+              <Text style={styles.status}>
+                Close friends can find your private parties on their map and join right away. Nobody
+                is told they&apos;re on your list.
+              </Text>
+            )}
             {friends.length === 0 ? (
               <Text style={styles.empty}>No friends yet — add someone by their @handle.</Text>
             ) : (
-              friends.map((f) => {
+              friends
+                .filter((f) => filter === 'all' || closeIds.includes(f.id))
+                .map((f) => {
+                const isClose = closeIds.includes(f.id);
                 const out = !!f.activeEventTitle;
                 return (
                   <Pressable
@@ -244,6 +293,22 @@ export default function FriendsScreen() {
                         {out ? `At ${f.activeEventTitle}` : 'Free'}
                       </Text>
                     </View>
+                    <Pressable
+                      hitSlop={10}
+                      onPress={() => toggleClose(f)}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isClose
+                          ? `Remove @${f.handle} from close friends`
+                          : `Add @${f.handle} to close friends`
+                      }
+                    >
+                      <Ionicons
+                        name={isClose ? 'star' : 'star-outline'}
+                        size={22}
+                        color={isClose ? Colors.accent : '#C4C7CE'}
+                      />
+                    </Pressable>
                     <Pressable hitSlop={10} onPress={() => confirmRemove(f)}>
                       <Ionicons name="ellipsis-horizontal" size={20} color="#C4C7CE" />
                     </Pressable>
@@ -335,5 +400,16 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   declineText: { color: Colors.textMuted, fontSize: 13, fontWeight: '600' },
+  filterRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.xs },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  filterChipActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  filterText: { fontSize: 13, fontWeight: '600', color: Colors.textMuted },
+  filterTextActive: { color: '#fff' },
   empty: { fontSize: 14, color: Colors.textMuted, marginTop: Spacing.xs },
 });
