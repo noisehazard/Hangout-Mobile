@@ -6,6 +6,7 @@ import { HttpExceptionFilter } from './common/http-exception.filter';
 import { ENV, type Env } from './config/env';
 import { DbModule } from './db/db.module';
 import { EventsModule } from './events/events.module';
+import { FriendsModule } from './friends/friends.module';
 import { HealthController } from './health/health.controller';
 import { MeModule } from './me/me.module';
 import { MessagesModule } from './messages/messages.module';
@@ -19,7 +20,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, MessagesModule, PublicEventsModule],
+      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, FriendsModule, MessagesModule, PublicEventsModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },
