@@ -1,7 +1,7 @@
 import { ApiError, type EventInput, EventInputSchema, VIBES } from '@hangout/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/dynamic', () => ({
   default: () =>
@@ -9,6 +9,8 @@ vi.mock('next/dynamic', () => ({
       return <div data-testid="location-picker" />;
     },
 }));
+const { api } = vi.hoisted(() => ({ api: { friends: vi.fn() } }));
+vi.mock('@/lib/api', () => ({ api }));
 vi.mock('@/lib/photo-upload', () => ({ resizeToJpeg: vi.fn(), uploadEventPhoto: vi.fn() }));
 
 import { DEFAULT_CENTER } from '@/lib/geo';
@@ -34,6 +36,11 @@ const initial: EventInput = {
 const submitButton = () => screen.getByRole('button', { name: /post hangout|save changes/i });
 
 describe('EventForm', () => {
+  beforeEach(() => {
+    api.friends.mockReset();
+    api.friends.mockResolvedValue({ friends: [] });
+  });
+
   it('shows the app\'s message when the end is before the start, and does not submit', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
@@ -108,11 +115,45 @@ describe('EventForm', () => {
     expect(within(group).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
       'Public',
       'Friends only',
-      'Invite only',
+      'Close friends',
     ]);
-    await user.click(within(group).getByLabelText('Invite only'));
+    await user.click(within(group).getByLabelText('Close friends'));
     await user.click(submitButton());
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ visibility: 'private' });
+  });
+
+  it('private option is labelled "Close friends" with the helper', async () => {
+    const user = userEvent.setup();
+    render(<EventForm initial={initial} onSubmit={vi.fn()} />);
+    expect(screen.queryByText('Only your close friends and people you invite can see and join this.')).toBeNull();
+    await user.click(screen.getByLabelText('Close friends'));
+    expect(screen.getByText('Only your close friends and people you invite can see and join this.')).toBeInTheDocument();
+  });
+
+  it('no close friends shows the Pick close friends link, loading friends once', async () => {
+    const user = userEvent.setup();
+    api.friends.mockResolvedValue({
+      friends: [{ id: 'a', handle: 'ana', avatarUrl: null, closeFriend: false, activeHangout: null }],
+    });
+    render(<EventForm initial={initial} onSubmit={vi.fn()} />);
+    expect(api.friends).not.toHaveBeenCalled();
+    await user.click(screen.getByLabelText('Close friends'));
+    expect(await screen.findByText("You haven't picked any close friends yet.")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pick close friends' })).toHaveAttribute('href', '/friends');
+    await user.click(screen.getByLabelText('Public'));
+    await user.click(screen.getByLabelText('Close friends'));
+    expect(api.friends).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the Pick close friends link once someone is a close friend', async () => {
+    const user = userEvent.setup();
+    api.friends.mockResolvedValue({
+      friends: [{ id: 'a', handle: 'ana', avatarUrl: null, closeFriend: true, activeHangout: null }],
+    });
+    render(<EventForm initial={initial} onSubmit={vi.fn()} />);
+    await user.click(screen.getByLabelText('Close friends'));
+    await vi.waitFor(() => expect(api.friends).toHaveBeenCalled());
+    expect(screen.queryByRole('link', { name: 'Pick close friends' })).toBeNull();
   });
 
   it('prefills an edit and submits the same hangout back unchanged', async () => {

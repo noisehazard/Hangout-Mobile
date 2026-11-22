@@ -2,6 +2,7 @@ import type { EventCard as SignedInCard, PublicEventCard } from '@hangout/shared
 import Link from 'next/link';
 
 import { isLive, whenLabel } from '@/lib/event-time';
+import { friendsLabel } from '@/lib/friends-label';
 import { distanceKm, formatDistance, type LatLng } from '@/lib/geo';
 import { vibeStyle } from '@/lib/vibe-style';
 
@@ -22,11 +23,8 @@ export function EventCard({ event, center, highlighted = false, anchor = false, 
   const live = isLive(event.startsAt, event.endsAt);
   const distance = center ? formatDistance(distanceKm(center, { lat: event.latitude, lng: event.longitude })) : null;
   const signedIn = hasHost(event) ? event : null;
-  const going =
-    `${event.goingCount} going` +
-    (signedIn && signedIn.friendsGoing > 0
-      ? ` · ${signedIn.friendsGoing} friend${signedIn.friendsGoing === 1 ? '' : 's'}`
-      : '');
+  const friends = signedIn ? friendsLabel(signedIn.friendsGoing, event.startsAt, event.endsAt) : null;
+  const going = `${event.goingCount} going${friends ? ` · ${friends}` : ''}`;
 
   return (
     <article

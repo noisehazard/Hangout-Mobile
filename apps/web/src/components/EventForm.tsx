@@ -4,8 +4,10 @@ import './event-form.css';
 
 import { type EventInput, EventInputSchema, type Vibe, VIBES, type Visibility } from '@hangout/shared';
 import dynamic from 'next/dynamic';
-import { type ChangeEvent, type FormEvent, useId, useRef, useState } from 'react';
+import Link from 'next/link';
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
+import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { toLocalInput } from '@/lib/event-time';
 import { DEFAULT_CENTER } from '@/lib/geo';
@@ -31,7 +33,7 @@ const HOUR_MS = 3_600_000;
 const VISIBILITY: [Visibility, string][] = [
   ['public', 'Public'],
   ['friends', 'Friends only'],
-  ['private', 'Invite only'],
+  ['private', 'Close friends'],
 ];
 const END_BEFORE_START = 'End time must be after the start.';
 
@@ -72,6 +74,17 @@ export function EventForm({ initial, onSubmit }: Props) {
   const [titleError, setTitleError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Loaded once, the first time Close friends is picked: whether the host has any to see the party.
+  const [noCloseFriends, setNoCloseFriends] = useState(false);
+  const askedFriends = useRef(false);
+  useEffect(() => {
+    if (visibility !== 'private' || askedFriends.current) return;
+    askedFriends.current = true;
+    api.friends().then(
+      (r) => setNoCloseFriends(!r.friends.some((f) => f.closeFriend)),
+      () => undefined, // the helper is a nicety; a failed load just hides it
+    );
+  }, [visibility]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const startMs = Date.parse(times.starts);
@@ -334,6 +347,17 @@ export function EventForm({ initial, onSubmit }: Props) {
             </label>
           ))}
         </div>
+        {visibility === 'private' && (
+          <>
+            <p className="muted form-hint">Only your close friends and people you invite can see and join this.</p>
+            {noCloseFriends && (
+              <p className="muted form-hint">
+                You haven&apos;t picked any close friends yet.{' '}
+                <Link href="/friends">Pick close friends</Link>
+              </p>
+            )}
+          </>
+        )}
       </div>
 
       <div className="form-footer">

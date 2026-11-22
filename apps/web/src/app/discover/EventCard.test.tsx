@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { EventCard } from './EventCard';
 
+const HOUR = 3_600_000;
+
 const pub: PublicEventCard = {
   id: '11111111-1111-4111-8111-111111111111',
   title: 'Board games night',
@@ -39,7 +41,16 @@ describe('EventCard', () => {
   it('shows the host and friends going on a signed-in card', () => {
     render(<EventCard event={signedIn} center={null} />);
     expect(screen.getByTestId('host')).toHaveAccessibleName('Hosted by @maria');
-    expect(screen.getByText(/5 going · 2 friends/)).toBeInTheDocument();
+    expect(screen.getByText(/5 going · 👥 2 friends going/)).toBeInTheDocument();
+  });
+
+  it('says friends here while live and shows nothing at zero', () => {
+    const now = Date.now();
+    const live = { ...signedIn, friendsGoing: 1, startsAt: new Date(now - HOUR).toISOString(), endsAt: new Date(now + HOUR).toISOString() };
+    const { rerender, container } = render(<EventCard event={live} center={null} />);
+    expect(screen.getByText(/👥 1 friend here/)).toBeInTheDocument();
+    rerender(<EventCard event={{ ...live, friendsGoing: 0 }} center={null} />);
+    expect(container.textContent).not.toMatch(/friend/i);
   });
 
   it('carries the scroll-target id only when it is the anchor card', () => {

@@ -15,6 +15,8 @@ const { api, gate, push } = vi.hoisted(() => ({
     duplicateEvent: vi.fn(),
     messages: vi.fn(),
     sendMessage: vi.fn(),
+    friends: vi.fn(),
+    inviteFriend: vi.fn(),
   },
   gate: vi.fn(),
   push: vi.fn(),
@@ -78,6 +80,7 @@ const signedInAs = (id: string) =>
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
   api.messages.mockResolvedValue({ messages: [] });
+  api.friends.mockResolvedValue({ friends: [] });
   gate.mockReset();
   push.mockReset();
   signedOut();
@@ -388,5 +391,63 @@ describe('HostActions', () => {
     await user.click(toggle);
     expect(api.disableLink).toHaveBeenCalledWith(ID);
     await vi.waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+});
+
+describe('HangoutView friends', () => {
+  const open = async (over: Partial<EventDetail>, initial: PublicEventDetail = pub) => {
+    api.getEvent.mockResolvedValue(full(over));
+    render(<HangoutView id={ID} k={undefined} initial={initial} />);
+    await screen.findByRole('group', { name: 'Host' });
+  };
+
+  it('shows no friends text and no invite button in the public view', async () => {
+    const { container } = render(<HangoutView id={ID} k={undefined} initial={pub} />);
+    expect(container.textContent).not.toMatch(/friend/i);
+    expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
+  });
+
+  it('says friends going before it starts and here while live', async () => {
+    signedInAs(ME);
+    await open({ friendsGoing: 2 });
+    expect(screen.getAllByText(/👥 2 friends going/).length).toBeGreaterThan(0);
+  });
+
+  it('says friends here while live', async () => {
+    signedInAs(ME);
+    const now = Date.now();
+    await open({
+      friendsGoing: 1,
+      startsAt: new Date(now - 3_600_000).toISOString(),
+      endsAt: new Date(now + 3_600_000).toISOString(),
+    });
+    expect(screen.getAllByText(/👥 1 friend here/).length).toBeGreaterThan(0);
+  });
+
+  it('labels a private hangout Close friends', async () => {
+    signedInAs(ME);
+    await open({ visibility: 'private' });
+    expect(screen.getByText('🔒 Close friends')).toBeInTheDocument();
+  });
+
+  it('invite button hidden for a non-host on a private hangout, shown for the host and on friends-only', async () => {
+    signedInAs(ME);
+    await open({ visibility: 'private', isHost: false });
+    expect(screen.queryByRole('button', { name: 'Invite friends' })).toBeNull();
+  });
+
+  it('shows the invite button to the host of a private hangout', async () => {
+    signedInAs(HOST);
+    await open({ visibility: 'private', isHost: true });
+    expect(screen.getByRole('button', { name: 'Invite friends' })).toBeInTheDocument();
+  });
+
+  it('shows the invite button on a friends-only hangout and opens the picker', async () => {
+    const user = userEvent.setup();
+    signedInAs(ME);
+    await open({ visibility: 'friends' });
+    await user.click(screen.getByRole('button', { name: 'Invite friends' }));
+    expect(await screen.findByRole('dialog', { name: 'Invite friends' })).toBeInTheDocument();
+    expect(api.friends).toHaveBeenCalled();
   });
 });

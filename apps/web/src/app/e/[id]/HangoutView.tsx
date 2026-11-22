@@ -9,11 +9,13 @@ import { useSession } from '@/components/SessionProvider';
 import { useRequireAuth } from '@/components/useRequireAuth';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
+import { friendsLabel } from '@/lib/friends-label';
 import { eventShareUrl } from '@/lib/share';
 
 import { Chat } from './Chat';
 import { EventWhen } from './EventWhen';
 import { HostActions } from './HostActions';
+import { InvitePicker } from './InvitePicker';
 import { Hero, MapSection, PublicHangout, VibeLine } from './PublicHangout';
 
 export type InitialPublic = PublicEventDetail | null | 'unavailable';
@@ -106,12 +108,15 @@ type SignedInProps = {
   onJoin: () => void;
   onChanged: () => void;
   onLinkChange: (token: string | null) => void;
+  /** A signed-in, verified (non-anonymous) viewer; only they can invite. */
+  signedIn: boolean;
 };
 
-function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkChange }: SignedInProps) {
+function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkChange, signedIn }: SignedInProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, showToast] = useToast();
+  const [inviting, setInviting] = useState(false);
 
   async function act(work: () => Promise<void>, fallback: string) {
     setBusy(true);
@@ -144,7 +149,10 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
     }
   }
 
-  const friends = event.friendsGoing > 0 ? ` · ${event.friendsGoing} friend${event.friendsGoing === 1 ? '' : 's'}` : '';
+  const friendsText = friendsLabel(event.friendsGoing, event.startsAt, event.endsAt);
+  const friends = friendsText ? ` · ${friendsText}` : '';
+  // Only the host may invite to a private hangout; on the others anyone who can see it may.
+  const canInvite = signedIn && (event.visibility !== 'private' || event.isHost);
 
   return (
     <article className="hangout">
@@ -155,7 +163,7 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
           <VibeLine event={event} />
           {event.business?.verified && <p className="hangout-business">✔ Hosted by {event.business.name}</p>}
           {event.visibility !== 'public' && (
-            <p className="hangout-private">🔒 {event.visibility === 'friends' ? 'Friends only' : 'Invite only'}</p>
+            <p className="hangout-private">🔒 {event.visibility === 'friends' ? 'Friends only' : 'Close friends'}</p>
           )}
 
           <div className="hangout-host" role="group" aria-label="Host">
@@ -240,6 +248,11 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
           <button type="button" className="btn-ghost hangout-cta" onClick={share}>
             Share
           </button>
+          {canInvite && (
+            <button type="button" className="btn-ghost hangout-cta" onClick={() => setInviting(true)}>
+              Invite friends
+            </button>
+          )}
           {(error ?? joinError) && (
             <p className="error hangout-error" role="alert">
               {error ?? joinError}
@@ -250,6 +263,7 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
       <div className="hangout-toast" role="status" aria-live="polite">
         {toast}
       </div>
+      {inviting && <InvitePicker eventId={event.id} onClose={() => setInviting(false)} />}
     </article>
   );
 }
@@ -352,6 +366,7 @@ export function HangoutView({ id, k, initial }: Props) {
           event={detail.event}
           joining={joining}
           joinError={joinError}
+          signedIn={signedIn}
           onJoin={() => void join()}
           onChanged={() => setReload((r) => r + 1)}
           onLinkChange={(token) =>
