@@ -8,7 +8,7 @@ import { latestCode } from "./mailpit";
 /*
  * Close friends on the local stack: A and B become friends, A stars B and posts a "Close friends" hangout, B sees
  * it on Discover and joins (no "Invite friends" for a guest), A unstars B and B (already in) can still open it,
- * and C, a plain friend of A, never sees it. Handles are the generated ones, read from the You sheet.
+ * and C, a plain friend of A, never sees it. Handles are the generated ones, read from the /you page.
  * Phone-sized pages so the bottom tabs (and their You sheet) are the shell.
  */
 
@@ -37,9 +37,10 @@ async function newUser(browser: Browser): Promise<User> {
   const page = await context.newPage();
   const email = `e2e-${rand()}@example.test`;
   await page.goto("/");
-  const you = page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name: "You" });
+  const main = page.getByRole("navigation", { name: "Main" });
+  const you = main
+    .getByRole("link", { name: "You" })
+    .or(main.getByRole("button", { name: "You" }));
   await you.click();
   const dialog = page.getByRole("dialog", { name: "Sign in to Hangout" });
   await dialog.getByLabel("Email").fill(email);
@@ -47,15 +48,11 @@ async function newUser(browser: Browser): Promise<User> {
   await dialog.getByLabel("Code").fill(await latestCode(email));
   await dialog.getByRole("button", { name: "Verify" }).click();
   await expect(dialog).toBeHidden();
-  await you.click();
-  const handleLine = page
-    .getByRole("menu", { name: "Account" })
-    .getByText(/^@\S+$/);
-  await expect(handleLine).toBeVisible();
-  const text = await handleLine.innerText();
-  const handle = /^@(\S+)$/.exec(text.trim())?.[1];
-  expect(handle, `handle from "${text}"`).toBeTruthy();
-  await you.click();
+  await page.goto("/you");
+  const handleField = page.getByLabel("Handle", { exact: true });
+  await expect(handleField).toHaveValue(/^\S+$/);
+  const handle = await handleField.inputValue();
+  expect(handle, "handle from /you").toBeTruthy();
   return { page, handle: handle as string };
 }
 

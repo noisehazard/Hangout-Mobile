@@ -355,6 +355,9 @@ section 4 to that run.
 
 ### 6. Web + API
 
+- The live web's `NEXT_PUBLIC_SUPABASE_URL` must exactly equal the API's
+  `SUPABASE_URL`: the API only accepts avatar URLs on its own project URL, so any
+  difference makes avatar saves fail with `That isn't a valid avatar`.
 - `0026_write_hardening.sql`: apply now, independent of `0024` (see the §4
   URGENT block). Either order is fine; re-running the fixed 0024 later is
   harmless. A SQL editor paste runs as one transaction, so a failure applies
