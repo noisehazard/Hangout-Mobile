@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useNow } from '@/hooks/useNow';
+import { friendsLabel } from '@/lib/friendsLabel';
 import { isLive, startLabel } from '@/lib/eventTime';
 import { Colors, Spacing } from '@/theme';
 import { HangoutEvent } from '@/types/event';
@@ -40,6 +41,7 @@ export function EventList({ events, onSelect, contentInsetTop }: Props) {
       }
       renderItem={({ item }) => {
         const live = isLive(item.startTime, now);
+        const friends = friendsLabel(item.friendsGoing, item.startTime, item.endsAt, new Date(now));
         return (
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -62,9 +64,7 @@ export function EventList({ events, onSelect, contentInsetTop }: Props) {
               <View style={styles.going}>
                 <Ionicons name="people" size={13} color={Colors.textMuted} />
                 <Text style={styles.goingText}>{item.attendeeCount}</Text>
-                {item.friendsGoing > 0 && (
-                  <Text style={styles.friends}>· {item.friendsGoing} friend{item.friendsGoing > 1 ? 's' : ''}</Text>
-                )}
+                {friends && <Text style={styles.friends}>· {friends}</Text>}
               </View>
             </View>
           </Pressable>

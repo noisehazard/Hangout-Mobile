@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -80,17 +80,24 @@ export function EventForm({ initial, defaultCenter, submitLabel, onSubmit }: Pro
   const [submitting, setSubmitting] = useState(false);
   const [noCloseFriends, setNoCloseFriends] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    listCloseFriendIds()
-      .then((ids) => {
-        if (!cancelled) setNoCloseFriends(ids.length === 0);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Only needed for the private hint; refetched on focus so starring someone on the
+  // Friends tab and coming back updates the line (this tab stays mounted).
+  useFocusEffect(
+    useCallback(() => {
+      if (visibility !== 'private') return;
+      let cancelled = false;
+      listCloseFriendIds()
+        .then((ids) => {
+          if (!cancelled) setNoCloseFriends(ids.length === 0);
+        })
+        .catch(() => {
+          // Deliberately silent: the hint is optional, so on failure we just don't show it.
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [visibility]),
+  );
 
   const [point, setPoint] = useState({
     latitude: initial?.latitude ?? defaultCenter.latitude,

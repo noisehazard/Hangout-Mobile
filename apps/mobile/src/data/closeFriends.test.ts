@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 
-import { addCloseFriend, listCloseFriendIds, removeCloseFriend } from './friends';
+import { addCloseFriend, listCloseFriendIds, listCloseFriendIdsOrEmpty, removeCloseFriend } from './friends';
 
 jest.mock('@/lib/supabase', () => ({ supabase: { rpc: jest.fn() } }));
 
@@ -33,5 +33,17 @@ describe('close friends data', () => {
     await expect(addCloseFriend('f1')).rejects.toBe(err);
     await expect(removeCloseFriend('f1')).rejects.toBe(err);
     await expect(listCloseFriendIds()).rejects.toBe(err);
+  });
+});
+
+describe('listCloseFriendIdsOrEmpty', () => {
+  it('returns the ids on success', async () => {
+    rpc.mockResolvedValue({ data: [{ friend_id: 'a' }], error: null });
+    await expect(listCloseFriendIdsOrEmpty()).resolves.toEqual(['a']);
+  });
+
+  it('returns no stars instead of throwing when the RPC fails', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'function does not exist' } });
+    await expect(listCloseFriendIdsOrEmpty()).resolves.toEqual([]);
   });
 });

@@ -35,6 +35,14 @@ export async function removeCloseFriend(friendId: string): Promise<void> {
   const { error } = await supabase.rpc('remove_close_friend', { p_friend_id: friendId });
   if (error) throw error;
 }
+/** Like listCloseFriendIds but a failure (e.g. the RPC not deployed yet) means "no stars". */
+export async function listCloseFriendIdsOrEmpty(): Promise<string[]> {
+  try {
+    return await listCloseFriendIds();
+  } catch {
+    return [];
+  }
+}
 export async function listCloseFriendIds(): Promise<string[]> {
   const { data, error } = await supabase.rpc('list_close_friend_ids');
   if (error) throw error;

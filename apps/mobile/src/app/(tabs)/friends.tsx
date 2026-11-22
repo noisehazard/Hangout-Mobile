@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   addCloseFriend,
-  listCloseFriendIds,
+  listCloseFriendIdsOrEmpty,
   listFriendRequests,
   listFriends,
   removeCloseFriend,
@@ -56,7 +56,7 @@ export default function FriendsScreen() {
         listFriendRequests(),
         listFriends(),
         listMyInvites(),
-        listCloseFriendIds(),
+        listCloseFriendIdsOrEmpty(),
       ]);
       setCloseIds(close);
       setRequests(reqs);
