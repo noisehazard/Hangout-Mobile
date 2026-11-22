@@ -15,6 +15,14 @@ import {
   type PublicEventList,
   PublicEventListSchema,
 } from './events';
+import {
+  type Friend,
+  FriendRequestsListSchema,
+  type FriendRequest,
+  FriendsListSchema,
+  type Invite,
+  InvitesListSchema,
+} from './friends';
 import { type Me, MeSchema } from './me';
 import { type TimeWindow, timeWindowRange } from './time-window';
 import type { Vibe } from './vibes';
@@ -43,6 +51,17 @@ export type ApiClient = {
   disableLink(id: string): Promise<void>;
   messages(id: string, before?: string): Promise<{ messages: Message[] }>;
   sendMessage(id: string, body: string): Promise<Message>;
+  friends(): Promise<{ friends: Friend[] }>;
+  friendRequests(): Promise<{ requests: FriendRequest[] }>;
+  sendFriendRequest(handle: string): Promise<void>;
+  acceptFriendRequest(id: string): Promise<void>;
+  declineFriendRequest(id: string): Promise<void>;
+  removeFriend(id: string): Promise<void>;
+  setCloseFriend(id: string, on: boolean): Promise<void>;
+  invites(): Promise<{ invites: Invite[] }>;
+  acceptInvite(id: string): Promise<void>;
+  declineInvite(id: string): Promise<void>;
+  inviteFriend(eventId: string, friendId: string): Promise<void>;
 };
 
 export type ApiClientOptions = {
@@ -61,14 +80,13 @@ type RequestOptions = {
 export function createApiClient(opts: ApiClientOptions): ApiClient {
   const base = opts.baseUrl.replace(/\/+$/, '');
 
-  async function request(
-    method: string,
-    path: string,
-    o: RequestOptions = {},
-  ): Promise<Response> {
+  async function request(method: string, path: string, o: RequestOptions = {}): Promise<Response> {
     const doFetch = opts.fetch ?? fetch;
     const token = o.auth === false ? null : await opts.getToken();
-    const headers: Record<string, string> = { Accept: 'application/json', ...o.headers };
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      ...o.headers,
+    };
     if (token) headers.Authorization = `Bearer ${token}`;
     const init: RequestInit = { method, headers };
     if (o.body !== undefined) {
@@ -118,6 +136,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     return `?${p.toString()}`;
   }
   const keyQs = (k?: string) => (k ? `?k=${encodeURIComponent(k)}` : '');
+  const fr = (id: string) => `/friends/${encodeURIComponent(id)}`;
+  const inv = (id: string) => `/invites/${encodeURIComponent(id)}`;
   const ev = (id: string) => `/events/${encodeURIComponent(id)}`;
 
   return {
@@ -128,7 +148,9 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
       await request('DELETE', '/me');
     },
     async browsePublic(q) {
-      const res = await request('GET', `/public/events${browseQs(q)}`, { auth: false });
+      const res = await request('GET', `/public/events${browseQs(q)}`, {
+        auth: false,
+      });
       return parse(res, PublicEventListSchema);
     },
     async getPublicEvent(id, k) {
@@ -176,6 +198,39 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     },
     async sendMessage(id, body) {
       return parse(await request('POST', `${ev(id)}/messages`, { body: { body } }), MessageSchema);
+    },
+    async friends() {
+      return parse(await request('GET', '/friends'), FriendsListSchema);
+    },
+    async friendRequests() {
+      return parse(await request('GET', '/friends/requests'), FriendRequestsListSchema);
+    },
+    async sendFriendRequest(handle) {
+      await request('POST', '/friends/requests', { body: { handle } });
+    },
+    async acceptFriendRequest(id) {
+      await request('POST', `/friends/requests/${encodeURIComponent(id)}/accept`);
+    },
+    async declineFriendRequest(id) {
+      await request('POST', `/friends/requests/${encodeURIComponent(id)}/decline`);
+    },
+    async removeFriend(id) {
+      await request('DELETE', fr(id));
+    },
+    async setCloseFriend(id, on) {
+      await request(on ? 'PUT' : 'DELETE', `${fr(id)}/close`);
+    },
+    async invites() {
+      return parse(await request('GET', '/invites'), InvitesListSchema);
+    },
+    async acceptInvite(id) {
+      await request('POST', `${inv(id)}/accept`);
+    },
+    async declineInvite(id) {
+      await request('POST', `${inv(id)}/decline`);
+    },
+    async inviteFriend(eventId, friendId) {
+      await request('POST', `${ev(eventId)}/invites`, { body: { friendId } });
     },
   };
 }

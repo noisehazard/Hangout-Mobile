@@ -13,7 +13,10 @@ const ME = {
 };
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 
 function make(token: string | null, res: Response) {
   const fetchMock = vi.fn(async () => res);
@@ -94,7 +97,7 @@ describe('hangout client methods', () => {
     expect(url).toContain('vibe=Coffee');
   });
 
-  it("join('e1','tok') POSTs {\"k\":\"tok\"} as JSON", async () => {
+  it('join(\'e1\',\'tok\') POSTs {"k":"tok"} as JSON', async () => {
     const { client, fetchMock } = make('abc', new Response(null, { status: 204 }));
     await client.join('e1', 'tok');
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -149,7 +152,11 @@ describe('hangout client methods', () => {
   });
 
   it('getEvent tolerates an unknown field in the response', async () => {
-    const person = { id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c', handle: null, avatarUrl: null };
+    const person = {
+      id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c',
+      handle: null,
+      avatarUrl: null,
+    };
     const detail = {
       id: '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c',
       title: 'Coffee',
@@ -177,5 +184,92 @@ describe('hangout client methods', () => {
     const { client } = make('abc', json(detail));
     const r = await client.getEvent('e1');
     expect(r.title).toBe('Coffee');
+  });
+});
+
+describe('friends client methods', () => {
+  const ID = '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c';
+  const call = (fetchMock: ReturnType<typeof vi.fn>) => {
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    return { url, method: init.method, body: init.body };
+  };
+  const writes: [
+    string,
+    (c: ReturnType<typeof createApiClient>) => Promise<void>,
+    string,
+    string,
+    unknown?,
+  ][] = [
+    [
+      'sendFriendRequest',
+      (c) => c.sendFriendRequest('ana'),
+      'POST',
+      '/friends/requests',
+      { handle: 'ana' },
+    ],
+    [
+      'acceptFriendRequest',
+      (c) => c.acceptFriendRequest(ID),
+      'POST',
+      `/friends/requests/${ID}/accept`,
+    ],
+    [
+      'declineFriendRequest',
+      (c) => c.declineFriendRequest(ID),
+      'POST',
+      `/friends/requests/${ID}/decline`,
+    ],
+    ['removeFriend', (c) => c.removeFriend(ID), 'DELETE', `/friends/${ID}`],
+    ['setCloseFriend on', (c) => c.setCloseFriend(ID, true), 'PUT', `/friends/${ID}/close`],
+    ['setCloseFriend off', (c) => c.setCloseFriend(ID, false), 'DELETE', `/friends/${ID}/close`],
+    ['acceptInvite', (c) => c.acceptInvite(ID), 'POST', `/invites/${ID}/accept`],
+    ['declineInvite', (c) => c.declineInvite(ID), 'POST', `/invites/${ID}/decline`],
+    [
+      'inviteFriend',
+      (c) => c.inviteFriend('e1', ID),
+      'POST',
+      '/events/e1/invites',
+      { friendId: ID },
+    ],
+  ];
+
+  it.each(writes)('%s hits its method and path', async (_n, run, method, path, body) => {
+    const { client, fetchMock } = make('abc', new Response(null, { status: 204 }));
+    await run(client);
+    const c = call(fetchMock);
+    expect(c.method).toBe(method);
+    expect(c.url).toBe(`https://api.test${path}`);
+    expect(c.body).toBe(body === undefined ? undefined : JSON.stringify(body));
+  });
+
+  it('reads friends, requests and invites', async () => {
+    const f = make('abc', json({ friends: [] }));
+    expect(await f.client.friends()).toEqual({ friends: [] });
+    expect(call(f.fetchMock)).toMatchObject({
+      method: 'GET',
+      url: 'https://api.test/friends',
+    });
+    const r = make('abc', json({ requests: [] }));
+    expect(await r.client.friendRequests()).toEqual({ requests: [] });
+    expect(call(r.fetchMock)).toMatchObject({
+      method: 'GET',
+      url: 'https://api.test/friends/requests',
+    });
+    const i = make('abc', json({ invites: [] }));
+    expect(await i.client.invites()).toEqual({ invites: [] });
+    expect(call(i.fetchMock)).toMatchObject({
+      method: 'GET',
+      url: 'https://api.test/invites',
+    });
+  });
+
+  it('a 400 error envelope becomes the thrown message', async () => {
+    const { client } = make(
+      'abc',
+      json({ error: { code: 'user_error', message: 'No such handle' } }, 400),
+    );
+    const err = await client.sendFriendRequest('zzz').catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe('No such handle');
   });
 });
