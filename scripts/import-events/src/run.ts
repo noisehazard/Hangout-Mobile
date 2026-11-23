@@ -1,0 +1,224 @@
+import { afishaCategory, afishaId, parseAfishaEvent, parseSitemap } from './afisha.js';
+import type { ImportEventInput, ImporterDb, ImportSource } from './db.js';
+import type { LatLng } from './geo.js';
+import { withinChisinau } from './geo.js';
+import type { Fetcher } from './http.js';
+import { parseIcs } from './ics.js';
+import { cleanTitle, normaliseKey } from './text.js';
+import { vibeFor } from './vibe.js';
+
+export const WINDOW_DAYS = 14;
+export const MAX_AFISHA_PAGES = 300;
+const DEFAULT_DURATION_MS = 2 * 60 * 60 * 1000;
+
+export interface SourceSummary {
+  seen: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  pending: number;
+  skipped: number;
+  removed: number;
+  failed: boolean;
+}
+
+export interface RunSummary {
+  perSource: Record<string, SourceSummary>;
+}
+
+export interface RunDeps {
+  db: ImporterDb;
+  fetcher: Fetcher;
+  geocoder: { locate(street: string | null, venue: string | null): Promise<LatLng | null> };
+  now: Date;
+  dryRun: boolean;
+  log: (line: string) => void;
+}
+
+type Candidate = Omit<ImportEventInput, 'sourceId'>;
+
+/** A source end that isn't after the start counts as missing (the DB then uses start + 2 h). */
+function validEnd(start: Date, end: Date | null): Date | null {
+  return end && end.getTime() > start.getTime() ? end : null;
+}
+
+/** Starts within the next 14 days and hasn't ended — the same rule import_event applies. */
+function inWindow(now: Date, start: Date, end: Date | null): boolean {
+  const ends = (end ?? new Date(start.getTime() + DEFAULT_DURATION_MS)).getTime();
+  return start.getTime() <= now.getTime() + WINDOW_DAYS * 86_400_000 && ends > now.getTime();
+}
+
+function emptySummary(): SourceSummary {
+  return { seen: 0, created: 0, updated: 0, unchanged: 0, pending: 0, skipped: 0, removed: 0, failed: false };
+}
+
+interface Collected {
+  /** Ids the feed still lists, minus the ones parsed and ruled out (cancelled, out of window, out of area). */
+  seen: string[];
+  candidates: Candidate[];
+}
+
+async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collected | null> {
+  const text = await deps.fetcher.get(source.url);
+  if (text === null) return null;
+  const theme = vibeFor({ kind: 'luma_ics', default_theme: source.default_theme }, null);
+  const seen = new Set<string>();
+  const ruledOut = new Set<string>();
+  const candidates: Candidate[] = [];
+  for (const ev of parseIcs(text)) {
+    seen.add(ev.uid);
+    const end = validEnd(ev.start, ev.end);
+    if (ev.cancelled) {
+      ruledOut.add(ev.uid);
+      continue;
+    }
+    if (!inWindow(deps.now, ev.start, end)) {
+      ruledOut.add(ev.uid);
+      continue;
+    }
+    if (ev.lat == null || ev.lng == null) {
+      deps.log(`[${source.id}] ${ev.uid}: no GEO, not imported`);
+      continue;
+    }
+    if (!withinChisinau(ev.lat, ev.lng)) {
+      ruledOut.add(ev.uid);
+      continue;
+    }
+    if (!ev.url?.startsWith('https://')) {
+      deps.log(`[${source.id}] ${ev.uid}: no https link, not imported`);
+      continue;
+    }
+    candidates.push({
+      externalId: ev.uid,
+      title: cleanTitle(ev.summary),
+      organiser: source.organiser,
+      url: ev.url,
+      theme,
+      lat: ev.lat,
+      lng: ev.lng,
+      locationName: ev.location?.split(',')[0].trim() || null,
+      startsAt: ev.start,
+      endsAt: end,
+    });
+  }
+  return { seen: [...seen].filter((id) => !ruledOut.has(id)), candidates };
+}
+
+async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Collected | null> {
+  const xml = await deps.fetcher.get(source.url);
+  if (xml === null) return null;
+  const pages = new Map<string, string>(); // id -> first URL listed for it
+  for (const loc of parseSitemap(xml)) {
+    const id = afishaId(loc);
+    if (id && !pages.has(id)) pages.set(id, loc);
+  }
+  const ruledOut = new Set<string>();
+  const candidates: Candidate[] = [];
+  const byShow = new Set<string>();
+  let fetched = 0;
+  for (const [id, pageUrl] of pages) {
+    if (fetched >= MAX_AFISHA_PAGES) break;
+    fetched++;
+    let html: string | null;
+    try {
+      html = await deps.fetcher.get(pageUrl);
+    } catch (err) {
+      deps.log(`[${source.id}] ${id}: page fetch failed (${(err as Error).message})`);
+      continue;
+    }
+    if (html === null) continue;
+    const ev = parseAfishaEvent(html);
+    if (!ev) {
+      deps.log(`[${source.id}] ${id}: no event data on the page`);
+      continue;
+    }
+    const end = validEnd(ev.start, ev.end);
+    if (ev.cancelled || !inWindow(deps.now, ev.start, end)) {
+      ruledOut.add(id);
+      continue;
+    }
+    const point = await deps.geocoder.locate(ev.street, ev.venue);
+    if (!point) {
+      deps.log(`[${source.id}] ${id}: could not place "${ev.street ?? ev.venue ?? '?'}", not imported`);
+      continue;
+    }
+    // RO and RU listings of one show share a start and a venue.
+    const showKey = `${ev.start.toISOString()}|${normaliseKey(ev.venue ?? ev.street ?? '')}`;
+    if (byShow.has(showKey)) {
+      deps.log(`[${source.id}] ${id}: same show as an earlier listing, not imported again`);
+      continue;
+    }
+    byShow.add(showKey);
+    const url = ev.url?.startsWith('https://') ? ev.url : pageUrl;
+    candidates.push({
+      externalId: id,
+      title: cleanTitle(ev.name),
+      organiser: ev.organiser,
+      url,
+      theme: vibeFor({ kind: 'afisha', default_theme: source.default_theme }, afishaCategory(pageUrl)),
+      lat: point.lat,
+      lng: point.lng,
+      locationName: ev.venue,
+      startsAt: ev.start,
+      endsAt: end,
+    });
+  }
+  return { seen: [...pages.keys()].filter((id) => !ruledOut.has(id)), candidates };
+}
+
+async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSummary> {
+  const s = emptySummary();
+  let collected: Collected | null;
+  try {
+    if (source.kind === 'luma_ics') collected = await collectLuma(source, deps);
+    else if (source.kind === 'afisha') collected = await collectAfisha(source, deps);
+    else throw new Error(`unknown source kind "${source.kind}"`);
+  } catch (err) {
+    deps.log(`[${source.id}] failed: ${(err as Error).message}`);
+    return { ...s, failed: true };
+  }
+  if (collected === null) {
+    deps.log(`[${source.id}] failed: the list URL is disallowed by robots.txt`);
+    return { ...s, failed: true };
+  }
+
+  s.seen = collected.seen.length;
+  for (const c of collected.candidates) {
+    const place = c.locationName ?? `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
+    if (deps.dryRun) {
+      deps.log(`would import: ${c.startsAt.toISOString()} ${c.title} @ ${place}`);
+      continue;
+    }
+    try {
+      const status = await deps.db.importEvent({ sourceId: source.id, ...c });
+      if (status === 'created' || status === 'updated' || status === 'unchanged' || status === 'pending' || status === 'skipped') {
+        s[status]++;
+      } else {
+        s.skipped++;
+      }
+      deps.log(`[${source.id}] ${status}: ${c.startsAt.toISOString()} ${c.title} @ ${place}`);
+    } catch (err) {
+      s.skipped++;
+      deps.log(`[${source.id}] ${c.externalId} rejected by the database: ${(err as Error).message}`);
+    }
+  }
+
+  if (!deps.dryRun && collected.seen.length > 0) {
+    try {
+      s.removed = await deps.db.finishRun(source.id, collected.seen);
+    } catch (err) {
+      deps.log(`[${source.id}] finish failed: ${(err as Error).message}`);
+      s.failed = true;
+    }
+  }
+  return s;
+}
+
+export async function runImport(deps: RunDeps): Promise<RunSummary> {
+  const perSource: Record<string, SourceSummary> = {};
+  for (const source of await deps.db.sources()) {
+    deps.log(`[${source.id}] ${source.kind} ${source.url}`);
+    perSource[source.id] = await runSource(source, deps);
+  }
+  return { perSource };
+}

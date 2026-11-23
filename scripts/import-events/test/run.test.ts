@@ -1,0 +1,220 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { Geocoder } from '../src/geocode.js';
+import { runImport, type RunDeps } from '../src/run.js';
+import { AFISHA, FakeDb, LUMA, mapFetcher } from './fakes.js';
+
+const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
+
+const OPERA = { lat: 47.0245, lng: 28.8322 };
+const geocoder = { locate: async () => OPERA };
+
+function deps(db: FakeDb, routes: Record<string, string | Error | null>, extra: Partial<RunDeps> = {}) {
+  const logs: string[] = [];
+  const fetcher = mapFetcher(routes);
+  const d: RunDeps = {
+    db,
+    fetcher,
+    geocoder,
+    now: new Date('2026-11-23T10:00:00Z'),
+    dryRun: false,
+    log: (l) => logs.push(l),
+    ...extra,
+  };
+  return { d, logs, fetcher };
+}
+
+function sitemap(urls: string[]): string {
+  return `<?xml version="1.0"?><urlset>${urls.map((u) => `<url><loc>${u}</loc></url>`).join('')}</urlset>`;
+}
+
+const afishaUrl = (id: string, cat = 'concerte') => `https://afisha.md/events/${cat}/${id}/show-${id}`;
+
+function afishaPage(o: { name: string; start: string; venue?: string; street?: string; status?: string }) {
+  const ev = {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: o.name,
+    startDate: o.start,
+    eventStatus: o.status ?? 'https://schema.org/EventScheduled',
+    location: { '@type': 'Place', name: o.venue ?? 'Sala cu Orgă', address: { streetAddress: o.street ?? 'str. Mitropolit Varlaam 81' } },
+    organizer: { '@type': 'Organization', name: 'Afisha.md' },
+  };
+  return `<html><head><script type="application/ld+json">${JSON.stringify(ev)}</script></head></html>`;
+}
+
+describe('runImport: Luma', () => {
+  it('imports only the Chișinău event and finishes with the ids still in the window', async () => {
+    const db = new FakeDb([LUMA]);
+    const { d } = deps(db, { [LUMA.url]: fx('luma-frc.ics') });
+    const summary = await runImport(d);
+
+    expect(db.imports).toEqual([
+      {
+        sourceId: 'luma-frc',
+        externalId: 'evt-OPwAuYhXfg9Ei9v@events.lu.ma',
+        title: 'Founders Running Club :: Chisinau',
+        organiser: 'Founders Running Club',
+        url: 'https://luma.com/frcchisinau',
+        theme: 'Sports',
+        lat: 47.016678399999996,
+        lng: 28.8195614,
+        locationName: 'Green Theater',
+        startsAt: new Date('2026-11-28T07:30:00Z'),
+        endsAt: new Date('2026-11-28T09:00:00Z'),
+      },
+    ]);
+    // SF 2023 has ended and Kyiv is outside 25 km: both left out of seen.
+    expect(db.finished).toEqual([{ sourceId: 'luma-frc', seen: ['evt-OPwAuYhXfg9Ei9v@events.lu.ma'] }]);
+    expect(summary.perSource['luma-frc']).toMatchObject({ seen: 1, created: 1, failed: false });
+  });
+
+  it('leaves a cancelled UID out of seen and does not import it', async () => {
+    const ics = fx('luma-frc.ics').replace(
+      'SUMMARY:Founders Running Club :: Chisinau',
+      'SUMMARY:Founders Running Club :: Chisinau\r\nSTATUS:CANCELLED',
+    );
+    const db = new FakeDb([LUMA]);
+    await runImport(deps(db, { [LUMA.url]: ics }).d);
+    expect(db.imports).toEqual([]);
+    // The only remaining id in the window is gone, so seen is empty and finishRun is not called.
+    expect(db.finished).toEqual([]);
+  });
+
+  it('a database error on one event is logged and counted as skipped, the source carries on', async () => {
+    const db = new FakeDb([LUMA]);
+    db.status = () => {
+      throw new Error('Invalid imported event');
+    };
+    const { d, logs } = deps(db, { [LUMA.url]: fx('luma-frc.ics') });
+    const summary = await runImport(d);
+    expect(summary.perSource['luma-frc']).toMatchObject({ skipped: 1, failed: false });
+    expect(db.finished).toHaveLength(1);
+    expect(logs.some((l) => l.includes('Invalid imported event'))).toBe(true);
+  });
+});
+
+describe('runImport: afisha', () => {
+  const now = new Date('2026-12-10T10:00:00Z');
+
+  it('imports one event for the RO and RU listings of one show', async () => {
+    const ro = fx('afisha-event.html');
+    const ru = ro.replace('"name":"Spirit of Smokie "', '"name":"Спирит оф Смоки"');
+    const db = new FakeDb([AFISHA]);
+    const { d } = deps(
+      db,
+      {
+        [AFISHA.url]: sitemap([afishaUrl('100197', 'afisha-recomanda'), afishaUrl('100198', 'afisha-recomanda')]),
+        [afishaUrl('100197', 'afisha-recomanda')]: ro,
+        [afishaUrl('100198', 'afisha-recomanda')]: ru,
+      },
+      { now },
+    );
+    await runImport(d);
+    expect(db.imports).toHaveLength(1);
+    expect(db.imports[0]).toMatchObject({
+      sourceId: 'afisha',
+      externalId: '100197',
+      title: 'Spirit of Smokie',
+      organiser: null,
+      url: 'https://afisha.md/ro/events/afisha-recomanda/100197/spirit-of-smokie',
+      theme: 'Chill',
+      locationName: 'Teatrul Naţional de Operă şi Balet Maria Bieşu RM',
+      endsAt: null,
+    });
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['100197', '100198'] }]);
+  });
+
+  it('seen drops cancelled and out-of-window ids but keeps pages that failed to fetch', async () => {
+    const db = new FakeDb([AFISHA]);
+    const { d } = deps(
+      db,
+      {
+        [AFISHA.url]: sitemap([afishaUrl('1'), afishaUrl('2'), afishaUrl('3'), afishaUrl('4'), afishaUrl('1')]),
+        [afishaUrl('1')]: afishaPage({ name: 'In window', start: '2026-12-12T19:00:00' }),
+        [afishaUrl('2')]: afishaPage({ name: 'Too far out', start: '2027-01-20T19:00:00' }),
+        [afishaUrl('3')]: afishaPage({
+          name: 'Cancelled',
+          start: '2026-12-13T19:00:00',
+          status: 'https://schema.org/EventCancelled',
+        }),
+        [afishaUrl('4')]: new Error('GET -> HTTP 503'),
+      },
+      { now },
+    );
+    const summary = await runImport(d);
+    expect(db.imports.map((e) => e.externalId)).toEqual(['1']);
+    expect(db.imports[0].theme).toBe('Music');
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1', '4'] }]);
+    expect(summary.perSource.afisha).toMatchObject({ seen: 2, created: 1, failed: false });
+  });
+
+  it('fetches at most 300 event pages; the rest stay seen', async () => {
+    const ids = Array.from({ length: 305 }, (_, i) => String(1000 + i));
+    const routes: Record<string, string> = { [AFISHA.url]: sitemap(ids.map((id) => afishaUrl(id))) };
+    for (const id of ids) routes[afishaUrl(id)] = afishaPage({ name: `Show ${id}`, start: '2027-03-01T19:00:00' });
+    const db = new FakeDb([AFISHA]);
+    const { d, fetcher } = deps(db, routes, { now });
+    await runImport(d);
+    expect(fetcher.urls).toHaveLength(301);
+    // The 300 parsed pages are out of the window; the 5 unparsed ids stay.
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ids.slice(300) }]);
+  });
+
+  it('skips an event it cannot place', async () => {
+    const db = new FakeDb([AFISHA]);
+    const { d } = deps(
+      db,
+      {
+        [AFISHA.url]: sitemap([afishaUrl('1')]),
+        [afishaUrl('1')]: afishaPage({ name: 'Somewhere', start: '2026-12-12T19:00:00' }),
+      },
+      { now, geocoder: { locate: async () => null } },
+    );
+    await runImport(d);
+    expect(db.imports).toEqual([]);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1'] }]);
+  });
+});
+
+describe('runImport: failures and dry run', () => {
+  it('a source whose list fetch fails is failed, not finished, and the other source still runs', async () => {
+    const db = new FakeDb([AFISHA, LUMA]);
+    const { d } = deps(db, { [AFISHA.url]: new Error('GET -> HTTP 500'), [LUMA.url]: fx('luma-frc.ics') });
+    const summary = await runImport(d);
+    expect(summary.perSource.afisha.failed).toBe(true);
+    expect(summary.perSource['luma-frc'].failed).toBe(false);
+    expect(db.finished.map((f) => f.sourceId)).toEqual(['luma-frc']);
+    expect(db.imports).toHaveLength(1);
+  });
+
+  it('a list URL disallowed by robots.txt fails the source', async () => {
+    const db = new FakeDb([AFISHA]);
+    const summary = await runImport(deps(db, { [AFISHA.url]: null }).d);
+    expect(summary.perSource.afisha.failed).toBe(true);
+    expect(db.finished).toEqual([]);
+  });
+
+  it('dry run writes nothing and logs what it would import', async () => {
+    const db = new FakeDb([LUMA, AFISHA]);
+    const street = 'str. Mitropolit Varlaam 81';
+    const nominatim =
+      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=md&q=' +
+      encodeURIComponent(`${street}, Chișinău, Moldova`);
+    const routes = {
+      [LUMA.url]: fx('luma-frc.ics'),
+      [AFISHA.url]: sitemap([afishaUrl('1')]),
+      [afishaUrl('1')]: afishaPage({ name: 'Organ night', start: '2026-11-25T19:00:00', street }),
+      [nominatim]: '[{"lat":"47.0230","lon":"28.8340"}]',
+    };
+    const fetcher = mapFetcher(routes);
+    const g = new Geocoder(db, fetcher, { dryRun: true, log: () => {} });
+    const { d, logs } = deps(db, routes, { dryRun: true, fetcher, geocoder: g });
+    await runImport(d);
+    expect(db.imports).toEqual([]);
+    expect(db.finished).toEqual([]);
+    expect(db.stored).toEqual([]);
+    expect(logs).toContain('would import: 2026-11-28T07:30:00.000Z Founders Running Club :: Chisinau @ Green Theater');
+    expect(logs).toContain('would import: 2026-11-25T17:00:00.000Z Organ night @ Sala cu Orgă');
+  });
+});

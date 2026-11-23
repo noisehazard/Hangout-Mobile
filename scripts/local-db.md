@@ -83,6 +83,19 @@ The importer then connects as
 It can only execute `import_sources_list`, `geocode_lookup`, `geocode_store`,
 `import_event` and `finish_import_run`; it has no table rights.
 
+To run the importer against the local stack (it fetches the real Luma feed,
+afisha.md and Nominatim, politely: 2 s between requests to one host, robots.txt
+obeyed, so a full afisha pass takes about 10 minutes):
+
+```
+IMPORTER_DATABASE_URL=postgresql://hangout_importer:hangout_importer_local@127.0.0.1:54322/postgres npm run import -w @hangout/import-events -- --dry-run
+```
+
+`--dry-run` reads the sources and the geocode cache and logs
+`would import: <start> <title> @ <place>`; it writes nothing. Drop the flag
+to import. `IMPORTER_CONTACT_URL` (optional) replaces the repo link in the
+User-Agent.
+
 To publish or reject a pending import locally, as `postgres`:
 
 ```
