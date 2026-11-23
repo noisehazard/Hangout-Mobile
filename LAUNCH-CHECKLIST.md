@@ -435,6 +435,50 @@ section 4 to that run.
   ```
 
   `false` means 0028 was reverted: re-run `0026`, `0027`, then `0028`.
+- Apply `0029_event_importer.sql` on live **after `0028`.** It stops with
+  `0029 needs 0028 applied first` (nothing is applied) if `list_close_friend_ids`
+  is missing. It adds the importer tables (`import_sources`, `imported_events`,
+  `geocode_cache`; RLS on, no policies, nothing granted to `anon`/`authenticated`),
+  seeds two sources (`luma-frc`, trusted; `afisha`, untrusted), creates the
+  **Hangout host** (auth user `00000000-0000-4000-a000-00000000e7e1`,
+  `events@hangout.invalid`, no password so nobody can sign in as it; its profile
+  takes handle `Hangout`, or `HangoutEvents` if `Hangout` is taken, verified, not
+  anonymous) and the `hangout_importer` login role with **no password**. Then:
+  1. Set a strong password: `alter role hangout_importer password '<generated>';`
+     and store it only in the GitHub Actions secret `IMPORTER_DATABASE_URL`
+     (pooler user `hangout_importer.<project-ref>`, like the API's).
+  2. Check the role can do nothing but the importer functions; this must return
+     `true`:
+
+     ```sql
+     select
+       not has_table_privilege('hangout_importer', 'public.events', 'select,insert,update,delete')
+       and not has_table_privilege('hangout_importer', 'public.profiles', 'select,insert,update,delete')
+       and not has_table_privilege('hangout_importer', 'public.imported_events', 'select,insert,update,delete')
+       and not pg_has_role('hangout_importer', 'authenticated', 'member')
+       and has_function_privilege('hangout_importer', 'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)', 'execute')
+       and not has_function_privilege('hangout_importer', 'public.approve_imported_event(text,text)', 'execute')
+       and not has_function_privilege('authenticated', 'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)', 'execute')
+       and not has_function_privilege('anon', 'public.geocode_store(text,float8,float8)', 'execute')
+       as migration_0029_ok;
+     ```
+  3. **Moderating imports** (SQL editor, as the owner; nobody else can run these).
+     Untrusted sources (afisha) and anything over the 60-live-hangout cap wait as
+     `pending`:
+
+     ```sql
+     -- What's waiting
+     select source_id, external_id, starts_at, title, location_name, url
+       from public.imported_events where status = 'pending' order by starts_at;
+     -- Publish one (ignores the cap); returns the new hangout's id
+     select public.approve_imported_event('afisha', '<external_id>');
+     -- Remove one for good: deletes its hangout if any; the importer skips it from now on
+     select public.reject_imported_event('afisha', '<external_id>');
+     ```
+
+     A hangout the importer made that someone deletes (host, moderator, cleanup
+     job) is never re-created. To stop a source: `update public.import_sources set
+     enabled = false where id = '<id>';`.
 - **Before merging the close-friends work: check it by hand on the Android emulator**
   (`npx expo run:android`, two accounts, A and B). Make them friends, then on A: star
   B on the Friends tab (toast `@handle can now see your private parties.`), post a

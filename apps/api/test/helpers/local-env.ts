@@ -17,6 +17,12 @@ export const LOCAL_API_PASSWORD = 'hangout_api_local';
 /** The API's own low-privilege login against the local stack. */
 export const LOCAL_API_URL = `postgresql://hangout_api:${LOCAL_API_PASSWORD}@127.0.0.1:54322/postgres`;
 
+/** Local-only password the global setup assigns to the `hangout_importer` role (migration 0029). */
+export const LOCAL_IMPORTER_PASSWORD = 'hangout_importer_local';
+
+/** The event importer's own low-privilege login against the local stack. */
+export const LOCAL_IMPORTER_URL = `postgresql://hangout_importer:${LOCAL_IMPORTER_PASSWORD}@127.0.0.1:54322/postgres`;
+
 /** Supabase CLI's well-known local JWT secret (local stack only). */
 export const LOCAL_JWT_SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long';
 

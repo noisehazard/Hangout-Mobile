@@ -31,6 +31,9 @@ docker exec -i supabase_db_HangoutAI psql -1 -U postgres -d postgres -v ON_ERROR
 rolls everything back instead of leaving the migration half applied. Keep
 `-v ON_ERROR_STOP=1` with it: without it psql carries on past the error.
 
+`0029_event_importer.sql` goes after `0028` (it refuses to run without it)
+and is applied the same way, with `0029_event_importer.sql` as the file.
+
 Re-running any older migration by hand means re-running `0026`, `0027` and
 then `0028` right after it, in that order (older files redefine RPCs and grants
 those three change; `0027` refuses to run without `0026`, and `0028` without
@@ -64,3 +67,25 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "alter role ha
 
 The API then connects as
 `postgresql://hangout_api:hangout_api_local@127.0.0.1:54322/postgres`.
+
+## The `hangout_importer` role
+
+Migration `0029_event_importer.sql` creates the event importer's role without
+a password. The integration tests' global setup sets it to
+`hangout_importer_local`; to set it by hand:
+
+```
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "alter role hangout_importer password 'hangout_importer_local'"
+```
+
+The importer then connects as
+`postgresql://hangout_importer:hangout_importer_local@127.0.0.1:54322/postgres`.
+It can only execute `import_sources_list`, `geocode_lookup`, `geocode_store`,
+`import_event` and `finish_import_run`; it has no table rights.
+
+To publish or reject a pending import locally, as `postgres`:
+
+```
+select public.approve_imported_event('afisha', '<external_id>');
+select public.reject_imported_event('afisha', '<external_id>');
+```
