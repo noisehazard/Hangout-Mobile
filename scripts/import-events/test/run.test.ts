@@ -65,11 +65,11 @@ describe('runImport: Luma', () => {
       },
     ]);
     // SF 2023 has ended and Kyiv is outside 25 km: both left out of seen.
-    expect(db.finished).toEqual([{ sourceId: 'luma-frc', seen: ['evt-OPwAuYhXfg9Ei9v@events.lu.ma'] }]);
+    expect(db.finished).toEqual([{ sourceId: 'luma-frc', seen: ['evt-OPwAuYhXfg9Ei9v@events.lu.ma'], feedSize: 3 }]);
     expect(summary.perSource['luma-frc']).toMatchObject({ seen: 1, created: 1, failed: false });
   });
 
-  it('leaves a cancelled UID out of seen and does not import it', async () => {
+  it('a feed whose only upcoming event was cancelled still finishes, with that UID out of seen, so its hangout goes', async () => {
     const ics = fx('luma-frc.ics').replace(
       'SUMMARY:Founders Running Club :: Chisinau',
       'SUMMARY:Founders Running Club :: Chisinau\r\nSTATUS:CANCELLED',
@@ -77,8 +77,8 @@ describe('runImport: Luma', () => {
     const db = new FakeDb([LUMA]);
     await runImport(deps(db, { [LUMA.url]: ics }).d);
     expect(db.imports).toEqual([]);
-    // The only remaining id in the window is gone, so seen is empty and finishRun is not called.
-    expect(db.finished).toEqual([]);
+    // seen is empty but the feed listed 3 ids, so the DB removes the published hangout.
+    expect(db.finished).toEqual([{ sourceId: 'luma-frc', seen: [], feedSize: 3 }]);
   });
 
   it('a database error on one event is logged and counted as skipped, the source carries on', async () => {
@@ -122,7 +122,7 @@ describe('runImport: afisha', () => {
       locationName: 'Teatrul Naţional de Operă şi Balet Maria Bieşu RM',
       endsAt: null,
     });
-    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['100197', '100198'] }]);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['100197', '100198'], feedSize: 2 }]);
   });
 
   it('seen drops cancelled and out-of-window ids but keeps pages that failed to fetch', async () => {
@@ -145,7 +145,7 @@ describe('runImport: afisha', () => {
     const summary = await runImport(d);
     expect(db.imports.map((e) => e.externalId)).toEqual(['1']);
     expect(db.imports[0].theme).toBe('Music');
-    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1', '4'] }]);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1', '4'], feedSize: 4 }]);
     expect(summary.perSource.afisha).toMatchObject({ seen: 2, created: 1, failed: false });
   });
 
@@ -158,12 +158,12 @@ describe('runImport: afisha', () => {
     await runImport(d);
     expect(fetcher.urls).toHaveLength(301);
     // The 300 parsed pages are out of the window; the 5 unparsed ids stay.
-    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ids.slice(300) }]);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ids.slice(300), feedSize: 305 }]);
   });
 
   it('skips an event it cannot place', async () => {
     const db = new FakeDb([AFISHA]);
-    const { d } = deps(
+    const { d, logs } = deps(
       db,
       {
         [AFISHA.url]: sitemap([afishaUrl('1')]),
@@ -173,7 +173,14 @@ describe('runImport: afisha', () => {
     );
     await runImport(d);
     expect(db.imports).toEqual([]);
-    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1'] }]);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1'], feedSize: 1 }]);
+    expect(logs).toContain('[afisha] warning: fetched 1 event pages but placed none');
+  });
+
+  it('an empty sitemap still calls finishRun with feed size 0 (the DB leaves everything alone)', async () => {
+    const db = new FakeDb([AFISHA]);
+    await runImport(deps(db, { [AFISHA.url]: sitemap([]) }).d);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: [], feedSize: 0 }]);
   });
 });
 

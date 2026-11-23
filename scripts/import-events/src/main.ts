@@ -22,7 +22,11 @@ async function main(): Promise<number> {
     const results = Object.values(summary.perSource);
     return results.length > 0 && results.every((r) => r.failed) ? 1 : 0;
   } finally {
-    await db.close();
+    try {
+      await db.close();
+    } catch (err) {
+      console.error(`closing the database connection failed: ${(err as Error).message}`);
+    }
   }
 }
 

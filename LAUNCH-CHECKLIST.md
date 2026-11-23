@@ -468,7 +468,7 @@ section 4 to that run.
                 unnest(array['public.import_sources_list()', 'public.geocode_lookup(text)',
                              'public.geocode_store(text,float8,float8)',
                              'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)',
-                             'public.finish_import_run(text,text[])',
+                             'public.finish_import_run(text,text[],integer)',
                              'public.approve_imported_event(text,text)',
                              'public.reject_imported_event(text,text)']) f
           where has_function_privilege(r, f, 'execute'))

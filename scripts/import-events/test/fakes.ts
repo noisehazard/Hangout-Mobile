@@ -15,8 +15,10 @@ export function fakeClock(start = 1_000_000) {
   };
 }
 
+export type Route = string | number | Error | { redirect: string; status?: number };
+
 /** A fetch that answers from a URL -> body map (a number is an HTTP status, an Error is thrown). */
-export function fakeFetch(routes: Record<string, string | number | Error>, at?: () => number) {
+export function fakeFetch(routes: Record<string, Route>, at?: () => number) {
   const calls: { url: string; userAgent: string | null; at: number }[] = [];
   const impl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -26,6 +28,7 @@ export function fakeFetch(routes: Record<string, string | number | Error>, at?: 
     if (r instanceof Error) throw r;
     if (r === undefined) return new Response('not found', { status: 404 });
     if (typeof r === 'number') return new Response('', { status: r });
+    if (typeof r === 'object') return new Response('', { status: r.status ?? 302, headers: { Location: r.redirect } });
     return new Response(r, { status: 200 });
   }) as typeof fetch;
   return { impl, calls };
@@ -48,7 +51,7 @@ export function mapFetcher(routes: Record<string, string | Error | null>): Fetch
 
 export class FakeDb implements ImporterDb {
   imports: ImportEventInput[] = [];
-  finished: { sourceId: string; seen: string[] }[] = [];
+  finished: { sourceId: string; seen: string[]; feedSize: number }[] = [];
   stored: { key: string; lat: number | null; lng: number | null }[] = [];
   lookups: string[] = [];
   cache = new Map<string, { lat: number | null; lng: number | null }>();
@@ -72,8 +75,8 @@ export class FakeDb implements ImporterDb {
     this.imports.push(e);
     return this.status(e);
   }
-  async finishRun(sourceId: string, seen: string[]) {
-    this.finished.push({ sourceId, seen });
+  async finishRun(sourceId: string, seen: string[], feedSize: number) {
+    this.finished.push({ sourceId, seen, feedSize });
     return 0;
   }
 }

@@ -98,11 +98,11 @@ async function event(id: unknown) {
   return rows[0] as Record<string, unknown> | undefined;
 }
 
-async function finishRun(source: string, seen: string[]): Promise<number> {
-  const { rows } = await importer.query<{ n: number }>('select public.finish_import_run($1, $2::text[]) as n', [
-    source,
-    seen,
-  ]);
+async function finishRun(source: string, seen: string[], feedSize: number): Promise<number> {
+  const { rows } = await importer.query<{ n: number }>(
+    'select public.finish_import_run($1, $2::text[], $3::integer) as n',
+    [source, seen, feedSize],
+  );
   return rows[0].n;
 }
 
@@ -319,7 +319,7 @@ describe('event importer (local Supabase)', () => {
     expect(await importEvent({ id: 'under-cap' })).toBe('created');
   });
 
-  it('finish_import_run with [] → 0 and nothing deleted; with ["a"] → deletes unseen future live rows only, keeps started ones and tombstones', async () => {
+  it('finish_import_run with feed size 0 → 0 and nothing deleted; with ["a"] → deletes unseen future live rows only, keeps started ones and tombstones', async () => {
     const pending = (id: string, extra: Partial<Input> = {}) =>
       importEvent({ source: FINISH, id, organiser: null, ...extra });
     const approve = (id: string) => su.query('select public.approve_imported_event($1, $2)', [FINISH, id]);
@@ -335,12 +335,14 @@ describe('event importer (local Supabase)', () => {
         .n;
     expect(await countRows()).toBe(6);
 
-    expect(await finishRun(FINISH, [])).toBe(0);
+    // An empty feed (size 0) touches nothing, whatever seen says.
+    expect(await finishRun(FINISH, [], 0)).toBe(0);
+    expect(await finishRun(FINISH, ['x'], 0)).toBe(0);
     expect(await countRows()).toBe(6);
 
     // Unseen and still ahead: b (published, with its event) and c (pending) go. 'a' was seen,
     // 'started' has started, and the tombstones 'rej' (rejected) and 'gone' (event deleted) stay.
-    expect(await finishRun(FINISH, ['a'])).toBe(2);
+    expect(await finishRun(FINISH, ['a'], 3)).toBe(2);
     expect(await countRows()).toBe(4);
     expect(await row(FINISH, 'b')).toBeUndefined();
     expect(await row(FINISH, 'c')).toBeUndefined();
@@ -352,6 +354,15 @@ describe('event importer (local Supabase)', () => {
     expect(await pending('gone')).toBe('skipped');
     expect((await row(FINISH, 'rej'))?.status).toBe('rejected');
     expect((await row(FINISH, 'gone'))?.event_id).toBeNull();
+
+    // A non-empty feed whose every listed event was ruled out (seen = []): 'a', still ahead, goes too.
+    await approve('a');
+    const aEvent = (await row(FINISH, 'a'))?.event_id;
+    expect(aEvent).toBeTruthy();
+    expect(await finishRun(FINISH, [], 1)).toBe(1);
+    expect(await row(FINISH, 'a')).toBeUndefined();
+    expect(await event(aEvent)).toBeUndefined();
+    for (const id of ['started', 'rej', 'gone']) expect(await row(FINISH, id)).toBeDefined();
   });
 
   it('a published or pending event moved out of the window → skipped, its event and row gone; tombstones stay', async () => {
@@ -461,7 +472,7 @@ describe('event importer (local Supabase)', () => {
               unnest(array['public.import_sources_list()', 'public.geocode_lookup(text)',
                            'public.geocode_store(text,double precision,double precision)',
                            'public.import_event(text,text,text,text,text,text,double precision,double precision,text,timestamptz,timestamptz)',
-                           'public.finish_import_run(text,text[])',
+                           'public.finish_import_run(text,text[],integer)',
                            'public.approve_imported_event(text,text)', 'public.reject_imported_event(text,text)']) f`,
     );
     expect(rows.filter((r) => r.ok)).toEqual([]);

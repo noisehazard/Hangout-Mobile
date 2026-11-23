@@ -36,7 +36,8 @@ export interface ImporterDb {
   geocodeLookup(key: string): Promise<GeocodeHit>;
   geocodeStore(key: string, lat: number | null, lng: number | null): Promise<void>;
   importEvent(input: ImportEventInput): Promise<string>;
-  finishRun(sourceId: string, seen: string[]): Promise<number>;
+  /** Removes live future rows not in `seen`; a no-op when `feedSize` (ids the feed listed) is 0. */
+  finishRun(sourceId: string, seen: string[], feedSize: number): Promise<number>;
 }
 
 /** The hangout_importer login: one client per run, parameterised function calls only. */
@@ -96,10 +97,10 @@ export class PgImporterDb implements ImporterDb {
     return r.rows[0].status;
   }
 
-  async finishRun(sourceId: string, seen: string[]): Promise<number> {
+  async finishRun(sourceId: string, seen: string[], feedSize: number): Promise<number> {
     const r = await this.client.query<{ removed: number }>(
-      'select public.finish_import_run($1::text, $2::text[]) as removed',
-      [sourceId, seen],
+      'select public.finish_import_run($1::text, $2::text[], $3::integer) as removed',
+      [sourceId, seen, feedSize],
     );
     return Number(r.rows[0].removed);
   }

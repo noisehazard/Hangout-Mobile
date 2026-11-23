@@ -40,6 +40,7 @@ export class PoliteFetcher implements Fetcher {
   private readonly lastRequestAt = new Map<string, number>();
   private readonly queue = new Map<string, Promise<unknown>>();
   private readonly robots = new Map<string, Promise<string>>();
+  private static readonly MAX_REDIRECTS = 5;
 
   constructor(opts: PoliteFetcherOptions) {
     this.userAgent = opts.userAgent;
@@ -52,6 +53,11 @@ export class PoliteFetcher implements Fetcher {
   }
 
   async get(url: string): Promise<string | null> {
+    return this.getFollowing(url, 0);
+  }
+
+  /** Redirects are followed by hand, each hop through the robots check and its host's queue. */
+  private async getFollowing(url: string, hops: number): Promise<string | null> {
     const u = new URL(url);
     const robotsTxt = await this.robotsFor(u);
     if (!isAllowed(robotsTxt, u.pathname + u.search)) {
@@ -59,27 +65,49 @@ export class PoliteFetcher implements Fetcher {
       return null;
     }
     const res = await this.request(url);
+    if (res.status >= 300 && res.status < 400 && res.location) {
+      if (hops >= PoliteFetcher.MAX_REDIRECTS) throw new Error(`GET ${url} -> too many redirects`);
+      return this.getFollowing(new URL(res.location, url).href, hops + 1);
+    }
     if (!res.ok) throw new Error(`GET ${url} -> HTTP ${res.status}`);
     return res.body;
   }
 
+  /**
+   * robots.txt, once per origin per run. One that can't be read (5xx, network
+   * error, too many redirects) is remembered too: nothing on that origin is fetched
+   * for the rest of the run.
+   */
   private robotsFor(u: URL): Promise<string> {
     let p = this.robots.get(u.origin);
     if (!p) {
-      p = this.request(`${u.origin}/robots.txt`).then((res) => {
-        if (res.ok) return res.body;
-        if (res.status >= 400 && res.status < 500) return ''; // missing robots.txt = allowed
-        throw new Error(`GET ${u.origin}/robots.txt -> HTTP ${res.status}`);
+      const robotsUrl = `${u.origin}/robots.txt`;
+      p = this.fetchRobots(robotsUrl).catch((err: unknown) => {
+        throw new Error(`${robotsUrl} failed (${(err as Error).message}); nothing on ${u.origin} is fetched this run`);
       });
-      // A robots.txt that couldn't be read is asked for again next time, not cached.
-      p.catch(() => this.robots.delete(u.origin));
+      p.catch((err: Error) => this.log(err.message));
       this.robots.set(u.origin, p);
     }
     return p;
   }
 
+  /** robots.txt itself may redirect (http to https, to www); those hops are followed, up to the same limit. */
+  private async fetchRobots(robotsUrl: string): Promise<string> {
+    let url = robotsUrl;
+    for (let hops = 0; ; hops++) {
+      const res = await this.request(url);
+      if (res.ok) return res.body;
+      if (res.status >= 300 && res.status < 400 && res.location && hops < PoliteFetcher.MAX_REDIRECTS) {
+        url = new URL(res.location, url).href;
+        continue;
+      }
+      if (res.status >= 400 && res.status < 500) return ''; // missing robots.txt = allowed
+      throw new Error(`HTTP ${res.status}`);
+    }
+  }
+
   /** Serialised per host and spaced at least minIntervalMs apart. */
-  private request(url: string): Promise<{ ok: boolean; status: number; body: string }> {
+  private request(url: string): Promise<{ ok: boolean; status: number; body: string; location: string | null }> {
     const host = new URL(url).host;
     const prev = this.queue.get(host) ?? Promise.resolve();
     const next = prev
@@ -97,10 +125,10 @@ export class PoliteFetcher implements Fetcher {
           const res = await this.fetchImpl(url, {
             headers: { 'User-Agent': this.userAgent, Accept: '*/*' },
             signal: ctrl.signal,
-            redirect: 'follow',
+            redirect: 'manual',
           });
           const body = await res.text();
-          return { ok: res.ok, status: res.status, body };
+          return { ok: res.ok, status: res.status, body, location: res.headers.get('location') };
         } finally {
           clearTimeout(timer);
         }

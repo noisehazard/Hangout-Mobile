@@ -70,8 +70,13 @@ export class Geocoder {
 
     let point: LatLng | null = null;
     try {
-      const results = JSON.parse(body) as Array<{ lat?: string; lon?: string }>;
-      const first = Array.isArray(results) ? results[0] : undefined;
+      const results = JSON.parse(body) as unknown;
+      if (!Array.isArray(results)) {
+        // An error object or anything else that isn't a result list: a failed request, not "no result".
+        this.log(`geocode returned no result list for "${query}"`);
+        return null;
+      }
+      const first = results[0] as { lat?: string; lon?: string } | undefined;
       const lat = Number(first?.lat);
       const lng = Number(first?.lon);
       if (first && withinChisinau(lat, lng)) point = { lat, lng };

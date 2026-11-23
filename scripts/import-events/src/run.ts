@@ -55,6 +55,10 @@ function emptySummary(): SourceSummary {
 interface Collected {
   /** Ids the feed still lists, minus the ones parsed and ruled out (cancelled, out of window, out of area). */
   seen: string[];
+  /** How many distinct ids the feed listed, before anything was ruled out. */
+  feedSize: number;
+  /** Event pages fetched (afisha); 0 for a single-file feed. */
+  pagesFetched: number;
   candidates: Candidate[];
 }
 
@@ -101,7 +105,7 @@ async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collect
       endsAt: end,
     });
   }
-  return { seen: [...seen].filter((id) => !ruledOut.has(id)), candidates };
+  return { seen: [...seen].filter((id) => !ruledOut.has(id)), feedSize: seen.size, pagesFetched: 0, candidates };
 }
 
 async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Collected | null> {
@@ -115,10 +119,11 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
   const ruledOut = new Set<string>();
   const candidates: Candidate[] = [];
   const byShow = new Set<string>();
-  let fetched = 0;
+  let tried = 0;
+  let pagesFetched = 0;
   for (const [id, pageUrl] of pages) {
-    if (fetched >= MAX_AFISHA_PAGES) break;
-    fetched++;
+    if (tried >= MAX_AFISHA_PAGES) break;
+    tried++;
     let html: string | null;
     try {
       html = await deps.fetcher.get(pageUrl);
@@ -127,6 +132,7 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       continue;
     }
     if (html === null) continue;
+    pagesFetched++;
     const ev = parseAfishaEvent(html);
     if (!ev) {
       deps.log(`[${source.id}] ${id}: no event data on the page`);
@@ -163,7 +169,7 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       endsAt: end,
     });
   }
-  return { seen: [...pages.keys()].filter((id) => !ruledOut.has(id)), candidates };
+  return { seen: [...pages.keys()].filter((id) => !ruledOut.has(id)), feedSize: pages.size, pagesFetched, candidates };
 }
 
 async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSummary> {
@@ -183,6 +189,7 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
   }
 
   s.seen = collected.seen.length;
+  let accepted = 0;
   for (const c of collected.candidates) {
     const place = c.locationName ?? `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
     if (deps.dryRun) {
@@ -191,6 +198,7 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
     }
     try {
       const status = await deps.db.importEvent({ sourceId: source.id, ...c });
+      accepted++;
       if (status === 'created' || status === 'updated' || status === 'unchanged' || status === 'pending' || status === 'skipped') {
         s[status]++;
       } else {
@@ -203,9 +211,18 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
     }
   }
 
-  if (!deps.dryRun && collected.seen.length > 0) {
+  if (collected.pagesFetched > 0 && (collected.candidates.length === 0 || (!deps.dryRun && accepted === 0))) {
+    deps.log(
+      `[${source.id}] warning: fetched ${collected.pagesFetched} event pages but ` +
+        (collected.candidates.length === 0 ? 'placed none' : 'the database took none'),
+    );
+  }
+
+  // Whenever the list was read: the DB function does nothing for an empty feed, and
+  // otherwise removes what is no longer listed, even when seen is empty.
+  if (!deps.dryRun) {
     try {
-      s.removed = await deps.db.finishRun(source.id, collected.seen);
+      s.removed = await deps.db.finishRun(source.id, collected.seen, collected.feedSize);
     } catch (err) {
       deps.log(`[${source.id}] finish failed: ${(err as Error).message}`);
       s.failed = true;

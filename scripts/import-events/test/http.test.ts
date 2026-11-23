@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PoliteFetcher, userAgentFor } from '../src/http.js';
-import { fakeClock, fakeFetch } from './fakes.js';
+import { fakeClock, fakeFetch, type Route } from './fakes.js';
 
 const UA = 'HangoutEventImporter/1.0 (+https://github.com/noisehazard/Hangout-Mobile)';
 
-function setup(routes: Record<string, string | number | Error>) {
+function setup(routes: Record<string, Route>) {
   const clock = fakeClock();
   const f = fakeFetch(routes, clock.now);
   const logs: string[] = [];
@@ -69,6 +69,67 @@ describe('PoliteFetcher', () => {
     });
     await expect(fetcher.get('https://a.test/gone')).rejects.toThrow('HTTP 500');
     await expect(fetcher.get('https://a.test/down')).rejects.toThrow('ECONNRESET');
+  });
+
+  it('a redirect to a robots-disallowed path gives null and the target is never fetched', async () => {
+    const { fetcher, calls } = setup({
+      'https://a.test/robots.txt': 'User-agent: *\nDisallow: /private/',
+      'https://a.test/x': { redirect: '/private/y' },
+      'https://a.test/private/y': 'secret',
+    });
+    expect(await fetcher.get('https://a.test/x')).toBeNull();
+    expect(calls.map((c) => c.url)).toEqual(['https://a.test/robots.txt', 'https://a.test/x']);
+  });
+
+  it('a redirect to another host goes through the robots.txt of that host', async () => {
+    const { fetcher, calls } = setup({
+      'https://a.test/robots.txt': '',
+      'https://a.test/x': { redirect: 'https://b.test/y', status: 301 },
+      'https://b.test/robots.txt': 'User-agent: *\nDisallow: /',
+      'https://b.test/y': 'nope',
+    });
+    expect(await fetcher.get('https://a.test/x')).toBeNull();
+    expect(calls.map((c) => c.url)).not.toContain('https://b.test/y');
+    expect(calls.map((c) => c.url)).toContain('https://b.test/robots.txt');
+  });
+
+  it('a redirect to the same host waits at least 2000 ms', async () => {
+    const { fetcher, calls } = setup({
+      'https://a.test/robots.txt': '',
+      'https://a.test/x': { redirect: '/y' },
+      'https://a.test/y': 'why',
+    });
+    expect(await fetcher.get('https://a.test/x')).toBe('why');
+    const at = (url: string) => calls.find((c) => c.url === url)!.at;
+    expect(at('https://a.test/y') - at('https://a.test/x')).toBeGreaterThanOrEqual(2000);
+  });
+
+  it('gives up after 5 redirects', async () => {
+    const routes: Record<string, Route> = { 'https://a.test/robots.txt': '' };
+    for (let i = 0; i < 7; i++) routes[`https://a.test/${i}`] = { redirect: `/${i + 1}` };
+    const { fetcher } = setup(routes);
+    await expect(fetcher.get('https://a.test/0')).rejects.toThrow('too many redirects');
+  });
+
+  it('a robots.txt that fails is remembered: nothing on that origin is fetched this run, logged once', async () => {
+    const { fetcher, calls, logs } = setup({
+      'https://a.test/robots.txt': 503,
+      'https://a.test/1': 'one',
+      'https://a.test/2': 'two',
+    });
+    await expect(fetcher.get('https://a.test/1')).rejects.toThrow('nothing on https://a.test is fetched this run');
+    await expect(fetcher.get('https://a.test/2')).rejects.toThrow('nothing on https://a.test is fetched this run');
+    expect(calls.map((c) => c.url)).toEqual(['https://a.test/robots.txt']);
+    expect(logs.filter((l) => l.includes('robots.txt failed'))).toHaveLength(1);
+  });
+
+  it('follows a redirecting robots.txt', async () => {
+    const { fetcher } = setup({
+      'https://a.test/robots.txt': { redirect: 'https://www.a.test/robots.txt', status: 301 },
+      'https://www.a.test/robots.txt': 'User-agent: *\nDisallow: /no',
+      'https://a.test/no': 'x',
+    });
+    expect(await fetcher.get('https://a.test/no')).toBeNull();
   });
 });
 

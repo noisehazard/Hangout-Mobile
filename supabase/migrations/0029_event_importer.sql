@@ -331,9 +331,12 @@ $$;
 -- with its event) of that source that still lies ahead but wasn't in the feed
 -- this time was cancelled or removed, so the row and its hangout go.
 -- Tombstones (rejected, or published whose event was deleted) always stay, so
--- a reappearing id is still skipped. An empty list means the fetch failed or
--- came back empty: touch nothing.
-create or replace function public.finish_import_run(p_source_id text, p_seen text[])
+-- a reappearing id is still skipped. p_feed_size is how many ids the feed
+-- listed: 0 means the feed came back empty (most likely broken), so touch
+-- nothing. Otherwise p_seen may be empty (every listed event was cancelled or
+-- moved out of the window or area), and every live future row goes.
+drop function if exists public.finish_import_run(text, text[]);
+create or replace function public.finish_import_run(p_source_id text, p_seen text[], p_feed_size integer)
 returns integer
 language plpgsql security definer set search_path = public as $$
 declare
@@ -342,14 +345,14 @@ begin
   if not exists (select 1 from public.import_sources s where s.id = p_source_id and s.enabled) then
     raise exception 'Unknown import source';
   end if;
-  if p_seen is null or cardinality(p_seen) = 0 then
+  if p_feed_size is null or p_feed_size <= 0 then
     return 0;
   end if;
 
   with gone as (
     delete from public.imported_events i
      where i.source_id = p_source_id
-       and not (i.external_id = any (p_seen))
+       and not (i.external_id = any (coalesce(p_seen, '{}'::text[])))
        and i.starts_at > now()
        and (i.status = 'pending' or (i.status = 'published' and i.event_id is not null))
     returning i.event_id
@@ -431,7 +434,7 @@ revoke all on function public.geocode_lookup(text) from public, anon, authentica
 revoke all on function public.geocode_store(text, double precision, double precision) from public, anon, authenticated;
 revoke all on function public.import_event(text, text, text, text, text, text, double precision, double precision,
                                            text, timestamptz, timestamptz) from public, anon, authenticated;
-revoke all on function public.finish_import_run(text, text[]) from public, anon, authenticated;
+revoke all on function public.finish_import_run(text, text[], integer) from public, anon, authenticated;
 revoke all on function public.approve_imported_event(text, text) from public, anon, authenticated;
 revoke all on function public.reject_imported_event(text, text) from public, anon, authenticated;
 
@@ -440,4 +443,4 @@ grant execute on function public.geocode_lookup(text) to hangout_importer;
 grant execute on function public.geocode_store(text, double precision, double precision) to hangout_importer;
 grant execute on function public.import_event(text, text, text, text, text, text, double precision, double precision,
                                               text, timestamptz, timestamptz) to hangout_importer;
-grant execute on function public.finish_import_run(text, text[]) to hangout_importer;
+grant execute on function public.finish_import_run(text, text[], integer) to hangout_importer;

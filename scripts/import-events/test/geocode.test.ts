@@ -65,6 +65,15 @@ describe('Geocoder', () => {
     expect(db.stored).toEqual([{ key: 'a', lat: null, lng: null }]);
   });
 
+  it('a body that is not a result list counts as a failed request: null, not stored', async () => {
+    const db = new FakeDb();
+    const logs: string[] = [];
+    const fetcher = mapFetcher({ [URL_152]: '{"error":"Unable to geocode"}' });
+    expect(await new Geocoder(db, fetcher, { log: (l) => logs.push(l) }).locate(STREET, null)).toBeNull();
+    expect(db.stored).toEqual([]);
+    expect(logs.some((l) => l.includes('no result list'))).toBe(true);
+  });
+
   it('spaces Nominatim requests at least 1100 ms apart', async () => {
     const db = new FakeDb();
     const clock = fakeClock();
