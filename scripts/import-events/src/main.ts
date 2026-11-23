@@ -1,5 +1,6 @@
 import { PgImporterDb } from './db.js';
 import { PoliteFetcher, userAgentFor } from './http.js';
+import { loadOsmMatcher } from './osm/cache.js';
 import { exitCodeFor, runImport } from './run.js';
 import { VenueBook } from './venues.js';
 
@@ -15,7 +16,7 @@ async function main(): Promise<number> {
 
   const db = await PgImporterDb.connect(dbUrl);
   try {
-    const venues = new VenueBook(db, { dryRun });
+    const venues = new VenueBook(db, { dryRun, matcher: loadOsmMatcher(undefined, log), log });
     const summary = await runImport({ db, fetcher, venues, now: new Date(), dryRun, log });
     console.log(`\nSummary${dryRun ? ' (dry run, nothing written)' : ''}:`);
     console.table(summary.perSource);

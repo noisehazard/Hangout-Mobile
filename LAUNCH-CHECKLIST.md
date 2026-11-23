@@ -517,6 +517,11 @@ section 4 to that run.
      Check: `select has_function_privilege('anon', 'public.upcoming_listings()', 'execute') and not has_function_privilege('anon', 'public.list_event(text,text,text,text,text,text,timestamptz,timestamptz)', 'execute') as migration_0031_ok;`
      Re-running `0029` by hand means re-running `0030` and `0031` after it (0031
      redefines two of 0029's functions).
+  2d. Apply `0032_osm_venues.sql` **after `0031`** (`0032 needs 0031 applied first`
+     otherwise). It adds `import_venues.placed_by` and `place_venue(...)`, which
+     lets the importer fill a venue that has no point yet with an OpenStreetMap
+     point (never one you placed), and makes `set_venue` mark its point as yours.
+     Check: `select has_function_privilege('hangout_importer', 'public.place_venue(text,float8,float8,text)', 'execute') and not has_function_privilege('anon', 'public.place_venue(text,float8,float8,text)', 'execute') as migration_0032_ok;`
   3. **Moderating imports** (SQL editor, as the owner; nobody else can run these).
      Untrusted sources (afisha) and anything over the 60-live-hangout cap wait as
      `pending`:
@@ -547,19 +552,28 @@ section 4 to that run.
      the log (it lists only what would be imported, not updates or removals). Then run it once more with `dry_run` off. After that it runs daily at
      05:00 UTC (`.github/workflows/import-events.yml`). Optional: email Simpals
      (afisha.md's owner) to say what the importer does and ask if they object.
-  5. **Afisha venues.** No geocoding service is used: an afisha event is placed
-     only at a venue whose coordinates you have entered. Each run records the
-     venues it meets; list the ones still without coordinates:
+  5. **Afisha venues.** Each run records the venues it meets and looks unknown
+     ones up in an OpenStreetMap address book of Chișinău (by venue name, then by
+     street address), built weekly from Geofabrik's Moldova extract
+     (`npm run osm-index`; the workflow caches it). A clear match gives the venue
+     its point (`placed_by` `osm:name` / `osm:address`); an unclear one (two
+     places of that name, an address on two stretches of a street) is left for
+     you. On the first run 15 of 17 venues were placed this way. afisha events
+     there still wait for your approval, so check the venue on the map when you
+     approve. Venues still waiting, and the ones OpenStreetMap placed:
 
      ```sql
      select address_key, label, last_seen_at from public.import_venues where lat is null order by last_seen_at desc;
+     select address_key, label, lat, lng, placed_by from public.import_venues where placed_by like 'osm:%' order by label;
      ```
 
-     For each, find the venue in Google Maps, right-click it, click the
+     To fill or correct one: find it in Google Maps, right-click it, click the
      coordinates to copy them, and run
      `select public.set_venue('<address_key>', <lat>, <lng>);` (it refuses a
-     point more than 25 km from Chișinău). Events at a venue without
-     coordinates are skipped and retried on the next daily run.
+     point more than 25 km from Chișinău; the importer never overrides it).
+     Events at a venue without coordinates stay in the "More events" list and
+     are retried on the next daily run. The map already credits OpenStreetMap
+     contributors, as the data's licence (ODbL) asks.
 - **Before merging the close-friends work: check it by hand on the Android emulator**
   (`npx expo run:android`, two accounts, A and B). Make them friends, then on A: star
   B on the Friends tab (toast `@handle can now see your private parties.`), post a

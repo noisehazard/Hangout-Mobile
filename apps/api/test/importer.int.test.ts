@@ -553,6 +553,40 @@ describe('event importer (local Supabase)', () => {
     expect(await ids()).toEqual(['keep']);
   });
 
+  it('place_venue (0032): fills only a venue with no point, never one the owner placed; set_venue marks it owner and can correct an OSM point', async () => {
+    const key = `test ${run} osm hall`;
+    const PLACE = 'select public.place_venue($1, $2, $3, $4) as placed';
+    const stored = async () =>
+      (await su.query('select lat, lng, placed_by from public.import_venues where address_key = $1', [key])).rows[0];
+    try {
+      expect((await importer.query(PLACE, [key, 47.02, 28.83, 'osm:name'])).rows[0].placed).toBe(false); // not in the list
+      await importer.query('select * from public.venue_lookup($1, $2, true)', [key, 'OSM hall']);
+      expect((await importer.query(PLACE, [key, 47.02, 28.83, 'osm:name'])).rows[0].placed).toBe(true);
+      expect(await stored()).toEqual({ lat: 47.02, lng: 28.83, placed_by: 'osm:name' });
+      // Already placed: left alone.
+      expect((await importer.query(PLACE, [key, 47.03, 28.84, 'osm:address'])).rows[0].placed).toBe(false);
+      expect(await stored()).toEqual({ lat: 47.02, lng: 28.83, placed_by: 'osm:name' });
+      // The owner corrects it; the importer can't change it back.
+      await su.query('select public.set_venue($1, $2, $3)', [key, 47.021, 28.831]);
+      expect(await stored()).toEqual({ lat: 47.021, lng: 28.831, placed_by: 'owner' });
+      await su.query('update public.import_venues set lat = null, lng = null, placed_by = null where address_key = $1', [key]);
+      await su.query('select public.set_venue($1, $2, $3)', [key, 47.021, 28.831]);
+      expect((await importer.query(PLACE, [key, 47.03, 28.84, 'osm:name'])).rows[0].placed).toBe(false);
+      // Bad input raises.
+      for (const bad of [[47.5, 28.83, 'osm:name'], [47.02, 28.83, 'owner'], [null, 28.83, 'osm:name']]) {
+        await expect(importer.query(PLACE, [key, ...bad])).rejects.toThrow('Invalid venue point');
+      }
+      const { rows } = await su.query(
+        `select has_function_privilege('anon', 'public.place_venue(text,double precision,double precision,text)', 'execute') as anon,
+                has_function_privilege('authenticated', 'public.place_venue(text,double precision,double precision,text)', 'execute') as authed,
+                has_function_privilege('hangout_importer', 'public.set_venue(text,double precision,double precision)', 'execute') as importer_set`,
+      );
+      expect(rows[0]).toEqual({ anon: false, authed: false, importer_set: false });
+    } finally {
+      await su.query('delete from public.import_venues where address_key = $1', [key]);
+    }
+  });
+
   it('importer role cannot select/insert/update/delete events, profiles, imported_events, import_sources; cannot call approve_imported_event or reject_imported_event', async () => {
     const denied = /permission denied/;
     for (const table of ['events', 'profiles', 'imported_events', 'import_sources', 'import_venues', 'import_listings']) {

@@ -73,6 +73,14 @@ export class FakeDb implements ImporterDb {
     this.imports.push(e);
     return this.status(e);
   }
+  placed: { key: string; lat: number; lng: number; how: string }[] = [];
+  async placeVenue(key: string, lat: number, lng: number, how: string) {
+    this.placed.push({ key, lat, lng, how });
+    const v = this.venues.get(key);
+    if (!v || v.lat != null) return false;
+    this.venues.set(key, { ...v, lat, lng });
+    return true;
+  }
   async listEvent(e: ListEventInput) {
     this.listings.push(e);
     return 'listed';

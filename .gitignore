@@ -74,3 +74,6 @@ AGENTS.md
 *.ipa
 *.apk
 *.aab
+
+# Event importer: OpenStreetMap extract and index (built, not committed)
+scripts/import-events/.cache/

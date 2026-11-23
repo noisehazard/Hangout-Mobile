@@ -7,10 +7,12 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "import": "tsx src/main.ts"
+    "import": "tsx src/main.ts",
+    "osm-index": "tsx src/osm-index.ts"
   },
   "dependencies": {
     "@hangout/shared": "*",
+    "pbf": "5.1.2",
     "pg": "^8.23.1"
   },
   "devDependencies": {

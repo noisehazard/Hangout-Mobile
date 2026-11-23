@@ -40,6 +40,21 @@ jobs:
       - run: npm ci
       # The importer imports VIBES from @hangout/shared.
       - run: npm run build:shared
+      # The OpenStreetMap address book for placing venues: rebuilt from Geofabrik's Moldova
+      # extract once a week (one ~100 MB download), cached in between.
+      - name: Week number for the OSM cache
+        id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: scripts/import-events/.cache/osm-chisinau.json
+          key: osm-chisinau-${{ steps.week.outputs.week }}
+      - name: OpenStreetMap address book
+        # Without it venues simply wait for coordinates, so a failed download never stops the import.
+        continue-on-error: true
+        env:
+          IMPORTER_CONTACT_URL: ${{ vars.IMPORTER_CONTACT_URL }}
+        run: npm run osm-index -w @hangout/import-events
       - name: Import
         env:
           IMPORTER_DATABASE_URL: ${{ secrets.IMPORTER_DATABASE_URL }}

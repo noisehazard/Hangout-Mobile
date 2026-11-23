@@ -34,7 +34,7 @@ rolls everything back instead of leaving the migration half applied. Keep
 `0029_event_importer.sql` goes after `0028` (it refuses to run without it)
 and is applied the same way, with `0029_event_importer.sql` as the file.
 `0030_event_sources.sql` (the "From afisha.md" tags) goes after `0029`, the same way.
-`0031_event_listings.sql` (the "More events in Chișinău" list) goes after `0030`, the same way.
+`0031_event_listings.sql` (the "More events in Chișinău" list) goes after `0030`, and `0032_osm_venues.sql` (venues placed from OpenStreetMap) after `0031`, the same way.
 
 Re-running any older migration by hand means re-running `0026`, `0027` and
 then `0028` right after it, in that order (older files redefine RPCs and grants
@@ -107,9 +107,19 @@ select public.reject_imported_event('afisha', '<external_id>');
 
 ## Afisha venues
 
-There is no geocoding service: an afisha event is placed only at a venue whose
-coordinates have been entered by hand. A (non-dry) run records every venue it
-meets. List the ones still waiting, as `postgres`:
+A (non-dry) run records every venue it meets. Unknown ones are looked up in an
+OpenStreetMap address book of Chișinău, by venue name and then by street
+address; a clear match gives the venue its point (`placed_by` is `osm:name` or
+`osm:address`). Build the address book first (downloads Geofabrik's ~100 MB
+Moldova extract at most once a week; keep it on D:):
+
+```
+OSM_CACHE_DIR=D:/DevCache/osm npm run osm-index -w @hangout/import-events
+```
+
+and pass the same `OSM_CACHE_DIR` to `npm run import`. Without the address
+book, venues simply wait for coordinates. List the ones still waiting, as
+`postgres`:
 
 ```
 select address_key, label, last_seen_at from public.import_venues where lat is null order by last_seen_at desc;
@@ -117,5 +127,6 @@ select address_key, label, last_seen_at from public.import_venues where lat is n
 
 For each, find the venue in Google Maps, right-click it, click the coordinates
 to copy them, and run `select public.set_venue('<address_key>', <lat>, <lng>);`
-(it refuses a point more than 25 km from Chișinău). Events at a venue without
-coordinates are skipped and retried on the next run.
+(it refuses a point more than 25 km from Chișinău, and also corrects an
+OpenStreetMap point; the importer never overrides it). Events at a venue
+without coordinates are listed under "More events" and retried on the next run.

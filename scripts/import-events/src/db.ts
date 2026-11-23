@@ -47,6 +47,8 @@ export interface ImporterDb {
   /** The venue's point (nulls when unknown or not filled in yet); with `record`, an unknown venue is added for the owner. */
   venueLookup(key: string, label: string, record: boolean): Promise<VenueHit>;
   importEvent(input: ImportEventInput): Promise<string>;
+  /** Gives a venue with no point yet the OpenStreetMap point; false when it already had one. */
+  placeVenue(key: string, lat: number, lng: number, how: 'osm:name' | 'osm:address'): Promise<boolean>;
   /** Adds or refreshes a listing: 'listed', or 'skipped' (outside the window, or rejected). */
   listEvent(input: ListEventInput): Promise<string>;
   /** Removes live future rows not in `seen`; a no-op when `feedSize` (ids the feed listed) is 0. */
@@ -101,6 +103,14 @@ export class PgImporterDb implements ImporterDb {
       ],
     );
     return r.rows[0].status;
+  }
+
+  async placeVenue(key: string, lat: number, lng: number, how: 'osm:name' | 'osm:address'): Promise<boolean> {
+    const r = await this.client.query<{ placed: boolean }>(
+      'select public.place_venue($1::text, $2::double precision, $3::double precision, $4::text) as placed',
+      [key, lat, lng, how],
+    );
+    return r.rows[0]?.placed === true;
   }
 
   async listEvent(e: ListEventInput): Promise<string> {
