@@ -1,0 +1,51 @@
+name: Import events
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Fetch and parse everything but write nothing
+        type: boolean
+        default: false
+
+concurrency:
+  group: import-events
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    name: Import events
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Check the database secret
+        env:
+          IMPORTER_DATABASE_URL: ${{ secrets.IMPORTER_DATABASE_URL }}
+        run: |
+          if [ -z "$IMPORTER_DATABASE_URL" ]; then
+            echo "::error::The IMPORTER_DATABASE_URL secret is not set. Add it under Settings > Secrets and variables > Actions (see LAUNCH-CHECKLIST.md)."
+            exit 1
+          fi
+      - run: npm ci
+      # The importer imports VIBES from @hangout/shared.
+      - run: npm run build:shared
+      - name: Import
+        env:
+          IMPORTER_DATABASE_URL: ${{ secrets.IMPORTER_DATABASE_URL }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npm run import -w @hangout/import-events -- --dry-run
+          else
+            npm run import -w @hangout/import-events
+          fi

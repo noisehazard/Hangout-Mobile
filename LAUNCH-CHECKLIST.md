@@ -446,7 +446,11 @@ section 4 to that run.
   anonymous) and the `hangout_importer` login role with **no password**. Then:
   1. Set a strong password: `alter role hangout_importer password '<generated>';`
      and store it only in the GitHub Actions secret `IMPORTER_DATABASE_URL`
-     (pooler user `hangout_importer.<project-ref>`, like the API's).
+     (Settings > Secrets and variables > Actions). Use the **direct or session**
+     connection string for the `hangout_importer` role (Supabase > Connect; user
+     `hangout_importer.<project-ref>` on the session pooler, port 5432), **not**
+     the transaction pooler (port 6543). A missing secret makes the workflow
+     fail with a clear error instead of passing.
   2. Check the role can do nothing but the importer functions; this must return
      `true`:
 
@@ -497,7 +501,12 @@ section 4 to that run.
      feed and comes back. A pending or published one whose source moves it more
      than 14 days out (or that has ended) is removed with its hangout. To stop a source: `update public.import_sources set
      enabled = false where id = '<id>';`.
-  4. **Afisha venues.** No geocoding service is used: an afisha event is placed
+  4. **First run.** GitHub > Actions > **Import events** > Run workflow with
+     `dry_run` ticked: it fetches and parses everything and writes nothing; check
+     the log. Then run it once more with `dry_run` off. After that it runs daily at
+     05:00 UTC (`.github/workflows/import-events.yml`). Optional: email Simpals
+     (afisha.md's owner) to say what the importer does and ask if they object.
+  5. **Afisha venues.** No geocoding service is used: an afisha event is placed
      only at a venue whose coordinates you have entered. Each run records the
      venues it meets; list the ones still without coordinates:
 
