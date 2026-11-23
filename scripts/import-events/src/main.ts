@@ -1,7 +1,7 @@
 import { PgImporterDb } from './db.js';
-import { Geocoder } from './geocode.js';
 import { PoliteFetcher, userAgentFor } from './http.js';
 import { runImport } from './run.js';
+import { VenueBook } from './venues.js';
 
 async function main(): Promise<number> {
   const dbUrl = process.env.IMPORTER_DATABASE_URL;
@@ -15,8 +15,8 @@ async function main(): Promise<number> {
 
   const db = await PgImporterDb.connect(dbUrl);
   try {
-    const geocoder = new Geocoder(db, fetcher, { dryRun, log });
-    const summary = await runImport({ db, fetcher, geocoder, now: new Date(), dryRun, log });
+    const venues = new VenueBook(db, { dryRun });
+    const summary = await runImport({ db, fetcher, venues, now: new Date(), dryRun, log });
     console.log(`\nSummary${dryRun ? ' (dry run, nothing written)' : ''}:`);
     console.table(summary.perSource);
     const results = Object.values(summary.perSource);

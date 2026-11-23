@@ -409,39 +409,50 @@ describe('event importer (local Supabase)', () => {
     expect(rows[0].n).toBe(1);
   });
 
-  it('geocode_store/lookup round-trip; unresolved older than 7 days → cached false', async () => {
-    const hit = `test ${run} strada hit`;
-    const miss = `test ${run} strada miss`;
-    const stale = `test ${run} strada stale`;
+  it('venue_lookup records an unknown venue, set_venue (owner) fills it, lookup returns the point; > 25 km raises', async () => {
+    const key = `test ${run} sala cu orga`;
+    const quiet = `test ${run} not recorded`;
     try {
-      const lookup = async (k: string) => (await importer.query('select * from public.geocode_lookup($1)', [k])).rows;
-      expect(await lookup(hit)).toEqual([{ lat: null, lng: null, cached: false }]);
-      await importer.query('select public.geocode_store($1, $2, $3)', [hit, 47.02, 28.83]);
-      expect(await lookup(hit)).toEqual([{ lat: 47.02, lng: 28.83, cached: true }]);
-      await importer.query('select public.geocode_store($1, $2, $3)', [hit, 47.03, 28.84]);
-      expect(await lookup(hit)).toEqual([{ lat: 47.03, lng: 28.84, cached: true }]);
+      const lookup = async (k: string, label: string, record: boolean) =>
+        (await importer.query('select * from public.venue_lookup($1, $2, $3)', [k, label, record])).rows;
+      const stored = async (k: string) =>
+        (await su.query('select label, lat, lng from public.import_venues where address_key = $1', [k])).rows;
 
-      await importer.query('select public.geocode_store($1, null, null)', [miss]);
-      expect(await lookup(miss)).toEqual([{ lat: null, lng: null, cached: true }]);
+      // Without record nothing is written.
+      expect(await lookup(quiet, 'Quiet hall', false)).toEqual([{ lat: null, lng: null }]);
+      expect(await stored(quiet)).toEqual([]);
 
-      await importer.query('select public.geocode_store($1, null, null)', [stale]);
-      await su.query(`update public.geocode_cache set created_at = now() - interval '8 days' where address_key = $1`, [
-        stale,
-      ]);
-      expect(await lookup(stale)).toEqual([{ lat: null, lng: null, cached: false }]);
-      // A resolved entry never goes stale.
-      await su.query(`update public.geocode_cache set created_at = now() - interval '30 days' where address_key = $1`, [
-        hit,
-      ]);
-      expect(await lookup(hit)).toEqual([{ lat: 47.03, lng: 28.84, cached: true }]);
+      // With record an unknown venue is added with no point.
+      expect(await lookup(key, 'Sala cu Orgă', true)).toEqual([{ lat: null, lng: null }]);
+      expect(await stored(key)).toEqual([{ label: 'Sala cu Orgă', lat: null, lng: null }]);
+      // Seen again: label and last_seen_at refreshed, still one row.
+      await su.query(`update public.import_venues set last_seen_at = now() - interval '3 days' where address_key = $1`, [key]);
+      expect(await lookup(key, 'Sala cu Orgă, str. Mitropolit Varlaam 81', true)).toEqual([{ lat: null, lng: null }]);
+      const { rows: seenRows } = await su.query(
+        `select label, last_seen_at > now() - interval '1 minute' as fresh from public.import_venues where address_key = $1`,
+        [key],
+      );
+      expect(seenRows).toEqual([{ label: 'Sala cu Orgă, str. Mitropolit Varlaam 81', fresh: true }]);
+
+      // The owner fills it in; the lookup then returns the point.
+      await su.query('select public.set_venue($1, $2, $3)', [key, 47.02, 28.83]);
+      expect(await lookup(key, 'Sala cu Orgă', true)).toEqual([{ lat: 47.02, lng: 28.83 }]);
+
+      await expect(su.query('select public.set_venue($1, $2, $3)', [key, 47.5, 28.83])).rejects.toThrow(
+        'Venue is more than 25 km from Chișinău',
+      );
+      await expect(su.query('select public.set_venue($1, $2, $3)', [`test ${run} nowhere`, 47.02, 28.83])).rejects.toThrow(
+        'Unknown venue',
+      );
+      expect(await lookup(key, 'Sala cu Orgă', false)).toEqual([{ lat: 47.02, lng: 28.83 }]);
     } finally {
-      await su.query('delete from public.geocode_cache where address_key = any($1::text[])', [[hit, miss, stale]]);
+      await su.query('delete from public.import_venues where address_key = any($1::text[])', [[key, quiet]]);
     }
   });
 
   it('importer role cannot select/insert/update/delete events, profiles, imported_events, import_sources; cannot call approve_imported_event or reject_imported_event', async () => {
     const denied = /permission denied/;
-    for (const table of ['events', 'profiles', 'imported_events', 'import_sources', 'geocode_cache']) {
+    for (const table of ['events', 'profiles', 'imported_events', 'import_sources', 'import_venues']) {
       await expect(importer.query(`select 1 from public.${table} limit 1`)).rejects.toThrow(denied);
       await expect(importer.query(`delete from public.${table}`)).rejects.toThrow(denied);
     }
@@ -462,6 +473,11 @@ describe('event importer (local Supabase)', () => {
     );
     await expect(importer.query(`select public.approve_imported_event($1, 'x')`, [TRUSTED])).rejects.toThrow(denied);
     await expect(importer.query(`select public.reject_imported_event($1, 'x')`, [TRUSTED])).rejects.toThrow(denied);
+    await expect(importer.query(`select public.set_venue('x', 47.02, 28.83)`)).rejects.toThrow(denied);
+    await expect(
+      importer.query(`insert into public.import_venues (address_key, label, lat, lng) values ('evil', 'x', 47, 28)`),
+    ).rejects.toThrow(denied);
+    await expect(importer.query(`update public.import_venues set lat = 47 where false`)).rejects.toThrow(denied);
     // Not a member of anon / authenticated, so it can't borrow the app's grants either.
     await expect(importer.query('set role authenticated')).rejects.toThrow();
     await expect(importer.query('set role anon')).rejects.toThrow();
@@ -469,8 +485,8 @@ describe('event importer (local Supabase)', () => {
     const { rows } = await su.query(
       `select r as role, f as fn, has_function_privilege(r, f, 'execute') as ok
          from unnest(array['anon', 'authenticated']) r,
-              unnest(array['public.import_sources_list()', 'public.geocode_lookup(text)',
-                           'public.geocode_store(text,double precision,double precision)',
+              unnest(array['public.import_sources_list()', 'public.venue_lookup(text,text,boolean)',
+                           'public.set_venue(text,double precision,double precision)',
                            'public.import_event(text,text,text,text,text,text,double precision,double precision,text,timestamptz,timestamptz)',
                            'public.finish_import_run(text,text[],integer)',
                            'public.approve_imported_event(text,text)', 'public.reject_imported_event(text,text)']) f`,

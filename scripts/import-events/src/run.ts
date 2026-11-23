@@ -5,6 +5,7 @@ import { withinChisinau } from './geo.js';
 import type { Fetcher } from './http.js';
 import { parseIcs } from './ics.js';
 import { cleanTitle, normaliseKey } from './text.js';
+import { venueKey } from './venues.js';
 import { vibeFor } from './vibe.js';
 
 export const WINDOW_DAYS = 14;
@@ -19,6 +20,8 @@ export interface SourceSummary {
   pending: number;
   skipped: number;
   removed: number;
+  /** Events in the window skipped because their venue has no coordinates yet. */
+  unplaced: number;
   failed: boolean;
 }
 
@@ -29,7 +32,7 @@ export interface RunSummary {
 export interface RunDeps {
   db: ImporterDb;
   fetcher: Fetcher;
-  geocoder: { locate(street: string | null, venue: string | null): Promise<LatLng | null> };
+  venues: { locate(venue: string | null, street: string | null): Promise<LatLng | null> };
   now: Date;
   dryRun: boolean;
   log: (line: string) => void;
@@ -49,7 +52,7 @@ function inWindow(now: Date, start: Date, end: Date | null): boolean {
 }
 
 function emptySummary(): SourceSummary {
-  return { seen: 0, created: 0, updated: 0, unchanged: 0, pending: 0, skipped: 0, removed: 0, failed: false };
+  return { seen: 0, created: 0, updated: 0, unchanged: 0, pending: 0, skipped: 0, removed: 0, unplaced: 0, failed: false };
 }
 
 interface Collected {
@@ -60,6 +63,8 @@ interface Collected {
   /** Event pages fetched (afisha); 0 for a single-file feed. */
   pagesFetched: number;
   candidates: Candidate[];
+  /** Venues (label by key) that kept an event off the map because they have no coordinates. */
+  unplaced: Map<string, { label: string | null; events: number }>;
 }
 
 async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collected | null> {
@@ -105,7 +110,13 @@ async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collect
       endsAt: end,
     });
   }
-  return { seen: [...seen].filter((id) => !ruledOut.has(id)), feedSize: seen.size, pagesFetched: 0, candidates };
+  return {
+    seen: [...seen].filter((id) => !ruledOut.has(id)),
+    feedSize: seen.size,
+    pagesFetched: 0,
+    candidates,
+    unplaced: new Map(),
+  };
 }
 
 async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Collected | null> {
@@ -119,6 +130,7 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
   const ruledOut = new Set<string>();
   const candidates: Candidate[] = [];
   const byShow = new Set<string>();
+  const unplaced = new Map<string, { label: string | null; events: number }>();
   let tried = 0;
   let pagesFetched = 0;
   for (const [id, pageUrl] of pages) {
@@ -143,9 +155,13 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       ruledOut.add(id);
       continue;
     }
-    const point = await deps.geocoder.locate(ev.street, ev.venue);
+    const point = await deps.venues.locate(ev.venue, ev.street);
     if (!point) {
-      deps.log(`[${source.id}] ${id}: could not place "${ev.street ?? ev.venue ?? '?'}", not imported`);
+      const v = venueKey(ev.venue, ev.street);
+      const k = v?.key ?? '';
+      const entry = unplaced.get(k) ?? { label: v?.label ?? null, events: 0 };
+      entry.events++;
+      unplaced.set(k, entry);
       continue;
     }
     // RO and RU listings of one show share a start and a venue.
@@ -169,7 +185,13 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       endsAt: end,
     });
   }
-  return { seen: [...pages.keys()].filter((id) => !ruledOut.has(id)), feedSize: pages.size, pagesFetched, candidates };
+  return {
+    seen: [...pages.keys()].filter((id) => !ruledOut.has(id)),
+    feedSize: pages.size,
+    pagesFetched,
+    candidates,
+    unplaced,
+  };
 }
 
 async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSummary> {
@@ -189,6 +211,14 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
   }
 
   s.seen = collected.seen.length;
+  for (const [key, u] of collected.unplaced) {
+    s.unplaced += u.events;
+    deps.log(
+      key
+        ? `[${source.id}] needs coordinates: "${u.label}" (key "${key}", ${u.events} event${u.events === 1 ? '' : 's'})`
+        : `[${source.id}] ${u.events} event${u.events === 1 ? '' : 's'} with no venue or street, not placed`,
+    );
+  }
   let accepted = 0;
   for (const c of collected.candidates) {
     const place = c.locationName ?? `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;

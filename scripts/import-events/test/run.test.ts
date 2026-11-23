@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Geocoder } from '../src/geocode.js';
 import { runImport, type RunDeps } from '../src/run.js';
+import { VenueBook } from '../src/venues.js';
 import { AFISHA, FakeDb, LUMA, mapFetcher } from './fakes.js';
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
 
 const OPERA = { lat: 47.0245, lng: 28.8322 };
-const geocoder = { locate: async () => OPERA };
+const venues = { locate: async () => OPERA };
 
 function deps(db: FakeDb, routes: Record<string, string | Error | null>, extra: Partial<RunDeps> = {}) {
   const logs: string[] = [];
@@ -15,7 +15,7 @@ function deps(db: FakeDb, routes: Record<string, string | Error | null>, extra: 
   const d: RunDeps = {
     db,
     fetcher,
-    geocoder,
+    venues,
     now: new Date('2026-11-23T10:00:00Z'),
     dryRun: false,
     log: (l) => logs.push(l),
@@ -161,7 +161,32 @@ describe('runImport: afisha', () => {
     expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ids.slice(300), feedSize: 305 }]);
   });
 
-  it('skips an event it cannot place', async () => {
+  it('a known venue places the event; an unknown one is recorded, its events skipped and kept in seen', async () => {
+    const db = new FakeDb([AFISHA]);
+    // Test values only: the real list is filled in by the owner.
+    db.venues.set('sala cu orga', { label: 'Sala cu Orgă, str. Mitropolit Varlaam 81', lat: 47.0, lng: 28.8 });
+    const { d, logs } = deps(
+      db,
+      {
+        [AFISHA.url]: sitemap([afishaUrl('1'), afishaUrl('2'), afishaUrl('3')]),
+        [afishaUrl('1')]: afishaPage({ name: 'Organ night', start: '2026-12-12T19:00:00' }),
+        [afishaUrl('2')]: afishaPage({ name: 'Jazz', start: '2026-12-13T19:00:00', venue: 'Jazz Club', street: 'Offline' }),
+        [afishaUrl('3')]: afishaPage({ name: 'More jazz', start: '2026-12-14T19:00:00', venue: 'Jazz Club', street: 'Offline' }),
+      },
+      { now, venues: new VenueBook(db) },
+    );
+    const summary = await runImport(d);
+    expect(db.imports.map((e) => [e.externalId, e.lat, e.lng, e.locationName])).toEqual([['1', 47.0, 28.8, 'Sala cu Orgă']]);
+    expect(db.venues.get('jazz club')).toEqual({ label: 'Jazz Club', lat: null, lng: null });
+    expect(db.lookups.every((l) => l.record)).toBe(true);
+    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1', '2', '3'], feedSize: 3 }]);
+    expect(summary.perSource.afisha).toMatchObject({ created: 1, unplaced: 2 });
+    expect(logs.filter((l) => l.includes('needs coordinates'))).toEqual([
+      '[afisha] needs coordinates: "Jazz Club" (key "jazz club", 2 events)',
+    ]);
+  });
+
+  it('warns when it fetched pages but placed none', async () => {
     const db = new FakeDb([AFISHA]);
     const { d, logs } = deps(
       db,
@@ -169,11 +194,11 @@ describe('runImport: afisha', () => {
         [AFISHA.url]: sitemap([afishaUrl('1')]),
         [afishaUrl('1')]: afishaPage({ name: 'Somewhere', start: '2026-12-12T19:00:00' }),
       },
-      { now, geocoder: { locate: async () => null } },
+      { now, venues: new VenueBook(db) },
     );
-    await runImport(d);
+    const summary = await runImport(d);
     expect(db.imports).toEqual([]);
-    expect(db.finished).toEqual([{ sourceId: 'afisha', seen: ['1'], feedSize: 1 }]);
+    expect(summary.perSource.afisha.unplaced).toBe(1);
     expect(logs).toContain('[afisha] warning: fetched 1 event pages but placed none');
   });
 
@@ -204,23 +229,20 @@ describe('runImport: failures and dry run', () => {
 
   it('dry run writes nothing and logs what it would import', async () => {
     const db = new FakeDb([LUMA, AFISHA]);
-    const street = 'str. Mitropolit Varlaam 81';
-    const nominatim =
-      'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=md&q=' +
-      encodeURIComponent(`${street}, Chișinău, Moldova`);
+    // Test values only.
+    db.venues.set('sala cu orga', { label: 'Sala cu Orgă', lat: 47.0, lng: 28.8 });
     const routes = {
       [LUMA.url]: fx('luma-frc.ics'),
-      [AFISHA.url]: sitemap([afishaUrl('1')]),
-      [afishaUrl('1')]: afishaPage({ name: 'Organ night', start: '2026-11-25T19:00:00', street }),
-      [nominatim]: '[{"lat":"47.0230","lon":"28.8340"}]',
+      [AFISHA.url]: sitemap([afishaUrl('1'), afishaUrl('2')]),
+      [afishaUrl('1')]: afishaPage({ name: 'Organ night', start: '2026-11-25T19:00:00' }),
+      [afishaUrl('2')]: afishaPage({ name: 'Elsewhere', start: '2026-11-26T19:00:00', venue: 'New Hall' }),
     };
-    const fetcher = mapFetcher(routes);
-    const g = new Geocoder(db, fetcher, { dryRun: true, log: () => {} });
-    const { d, logs } = deps(db, routes, { dryRun: true, fetcher, geocoder: g });
+    const { d, logs } = deps(db, routes, { dryRun: true, venues: new VenueBook(db, { dryRun: true }) });
     await runImport(d);
     expect(db.imports).toEqual([]);
     expect(db.finished).toEqual([]);
-    expect(db.stored).toEqual([]);
+    expect(db.lookups.map((l) => l.record)).toEqual([false, false]);
+    expect(db.venues.has('new hall')).toBe(false);
     expect(logs).toContain('would import: 2026-11-28T07:30:00.000Z Founders Running Club :: Chisinau @ Green Theater');
     expect(logs).toContain('would import: 2026-11-25T17:00:00.000Z Organ night @ Sala cu Orgă');
   });

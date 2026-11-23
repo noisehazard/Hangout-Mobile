@@ -1,4 +1,4 @@
-import type { GeocodeHit, ImportEventInput, ImporterDb, ImportSource } from '../src/db.js';
+import type { ImportEventInput, ImporterDb, ImportSource, VenueHit } from '../src/db.js';
 import type { Fetcher } from '../src/http.js';
 
 /** A clock that only moves when something sleeps. */
@@ -52,9 +52,9 @@ export function mapFetcher(routes: Record<string, string | Error | null>): Fetch
 export class FakeDb implements ImporterDb {
   imports: ImportEventInput[] = [];
   finished: { sourceId: string; seen: string[]; feedSize: number }[] = [];
-  stored: { key: string; lat: number | null; lng: number | null }[] = [];
-  lookups: string[] = [];
-  cache = new Map<string, { lat: number | null; lng: number | null }>();
+  lookups: { key: string; label: string; record: boolean }[] = [];
+  /** The venue list: key -> label and point (null until the owner fills it in). */
+  venues = new Map<string, { label: string; lat: number | null; lng: number | null }>();
   status: (e: ImportEventInput) => string = () => 'created';
 
   constructor(public list: ImportSource[] = []) {}
@@ -62,14 +62,11 @@ export class FakeDb implements ImporterDb {
   async sources() {
     return this.list;
   }
-  async geocodeLookup(key: string): Promise<GeocodeHit> {
-    this.lookups.push(key);
-    const c = this.cache.get(key);
-    return c ? { ...c, cached: true } : { lat: null, lng: null, cached: false };
-  }
-  async geocodeStore(key: string, lat: number | null, lng: number | null) {
-    this.stored.push({ key, lat, lng });
-    this.cache.set(key, { lat, lng });
+  async venueLookup(key: string, label: string, record: boolean): Promise<VenueHit> {
+    this.lookups.push({ key, label, record });
+    const v = this.venues.get(key);
+    if (record) this.venues.set(key, { label, lat: v?.lat ?? null, lng: v?.lng ?? null });
+    return v ? { lat: v.lat, lng: v.lng } : { lat: null, lng: null };
   }
   async importEvent(e: ImportEventInput) {
     this.imports.push(e);

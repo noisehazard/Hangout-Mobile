@@ -80,18 +80,18 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "alter role ha
 
 The importer then connects as
 `postgresql://hangout_importer:hangout_importer_local@127.0.0.1:54322/postgres`.
-It can only execute `import_sources_list`, `geocode_lookup`, `geocode_store`,
-`import_event` and `finish_import_run`; it has no table rights.
+It can only execute `import_sources_list`, `venue_lookup`, `import_event` and
+`finish_import_run`; it has no table rights.
 
-To run the importer against the local stack (it fetches the real Luma feed,
-afisha.md and Nominatim, politely: 2 s between requests to one host, robots.txt
-obeyed, so a full afisha pass takes about 10 minutes):
+To run the importer against the local stack (it fetches the real Luma feed
+and afisha.md, politely: 2 s between requests to one host, robots.txt obeyed,
+so a full afisha pass of 300 pages takes about 10 minutes):
 
 ```
 IMPORTER_DATABASE_URL=postgresql://hangout_importer:hangout_importer_local@127.0.0.1:54322/postgres npm run import -w @hangout/import-events -- --dry-run
 ```
 
-`--dry-run` reads the sources and the geocode cache and logs
+`--dry-run` reads the sources and the venue list (without recording new venues) and logs
 `would import: <start> <title> @ <place>`; it writes nothing. Drop the flag
 to import. `IMPORTER_CONTACT_URL` (optional) replaces the repo link in the
 User-Agent.
@@ -102,3 +102,18 @@ To publish or reject a pending import locally, as `postgres`:
 select public.approve_imported_event('afisha', '<external_id>');
 select public.reject_imported_event('afisha', '<external_id>');
 ```
+
+## Afisha venues
+
+There is no geocoding service: an afisha event is placed only at a venue whose
+coordinates have been entered by hand. A (non-dry) run records every venue it
+meets. List the ones still waiting, as `postgres`:
+
+```
+select address_key, label, last_seen_at from public.import_venues where lat is null order by last_seen_at desc;
+```
+
+For each, find the venue in Google Maps, right-click it, click the coordinates
+to copy them, and run `select public.set_venue('<address_key>', <lat>, <lng>);`
+(it refuses a point more than 25 km from Chișinău). Events at a venue without
+coordinates are skipped and retried on the next run.

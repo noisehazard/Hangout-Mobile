@@ -438,7 +438,7 @@ section 4 to that run.
 - Apply `0029_event_importer.sql` on live **after `0028`.** It stops with
   `0029 needs 0028 applied first` (nothing is applied) if `list_close_friend_ids`
   is missing. It adds the importer tables (`import_sources`, `imported_events`,
-  `geocode_cache`; RLS on, no policies, nothing granted to `anon`/`authenticated`),
+  `import_venues`; RLS on, no policies, nothing granted to `anon`/`authenticated`),
   seeds two sources (`luma-frc`, trusted; `afisha`, untrusted), creates the
   **Hangout host** (auth user `00000000-0000-4000-a000-00000000e7e1`,
   `events@hangout.invalid`, no password so nobody can sign in as it; its profile
@@ -456,24 +456,26 @@ section 4 to that run.
        and not has_table_privilege('hangout_importer', 'public.profiles', 'select,insert,update,delete')
        and not has_table_privilege('hangout_importer', 'public.imported_events', 'select,insert,update,delete')
        and not has_table_privilege('hangout_importer', 'public.import_sources', 'select,insert,update,delete')
-       and not has_table_privilege('hangout_importer', 'public.geocode_cache', 'select,insert,update,delete')
+       and not has_table_privilege('hangout_importer', 'public.import_venues', 'select,insert,update,delete')
        and not pg_has_role('hangout_importer', 'authenticated', 'member')
        and has_function_privilege('hangout_importer', 'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)', 'execute')
        and not has_function_privilege('hangout_importer', 'public.approve_imported_event(text,text)', 'execute')
        and not has_function_privilege('hangout_importer', 'public.reject_imported_event(text,text)', 'execute')
+       and not has_function_privilege('hangout_importer', 'public.set_venue(text,float8,float8)', 'execute')
+       and has_function_privilege('hangout_importer', 'public.venue_lookup(text,text,boolean)', 'execute')
        and not pg_has_role('hangout_importer', 'anon', 'member')
        and not exists (
          select 1
            from unnest(array['anon', 'authenticated']) r,
-                unnest(array['public.import_sources_list()', 'public.geocode_lookup(text)',
-                             'public.geocode_store(text,float8,float8)',
+                unnest(array['public.import_sources_list()', 'public.venue_lookup(text,text,boolean)',
+                             'public.set_venue(text,float8,float8)',
                              'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)',
                              'public.finish_import_run(text,text[],integer)',
                              'public.approve_imported_event(text,text)',
                              'public.reject_imported_event(text,text)']) f
           where has_function_privilege(r, f, 'execute'))
        and not has_function_privilege('authenticated', 'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)', 'execute')
-       and not has_function_privilege('anon', 'public.geocode_store(text,float8,float8)', 'execute')
+       and not has_function_privilege('anon', 'public.set_venue(text,float8,float8)', 'execute')
        as migration_0029_ok;
      ```
   3. **Moderating imports** (SQL editor, as the owner; nobody else can run these).
@@ -495,6 +497,19 @@ section 4 to that run.
      feed and comes back. A pending or published one whose source moves it more
      than 14 days out (or that has ended) is removed with its hangout. To stop a source: `update public.import_sources set
      enabled = false where id = '<id>';`.
+  4. **Afisha venues.** No geocoding service is used: an afisha event is placed
+     only at a venue whose coordinates you have entered. Each run records the
+     venues it meets; list the ones still without coordinates:
+
+     ```sql
+     select address_key, label, last_seen_at from public.import_venues where lat is null order by last_seen_at desc;
+     ```
+
+     For each, find the venue in Google Maps, right-click it, click the
+     coordinates to copy them, and run
+     `select public.set_venue('<address_key>', <lat>, <lng>);` (it refuses a
+     point more than 25 km from Chișinău). Events at a venue without
+     coordinates are skipped and retried on the next daily run.
 - **Before merging the close-friends work: check it by hand on the Android emulator**
   (`npx expo run:android`, two accounts, A and B). Make them friends, then on A: star
   B on the Friends tab (toast `@handle can now see your private parties.`), post a

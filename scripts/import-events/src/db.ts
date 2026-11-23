@@ -9,10 +9,9 @@ export interface ImportSource {
   default_theme: string;
 }
 
-export interface GeocodeHit {
+export interface VenueHit {
   lat: number | null;
   lng: number | null;
-  cached: boolean;
 }
 
 export interface ImportEventInput {
@@ -33,8 +32,8 @@ export type ImportStatus = 'created' | 'updated' | 'unchanged' | 'pending' | 'sk
 
 export interface ImporterDb {
   sources(): Promise<ImportSource[]>;
-  geocodeLookup(key: string): Promise<GeocodeHit>;
-  geocodeStore(key: string, lat: number | null, lng: number | null): Promise<void>;
+  /** The venue's point (nulls when unknown or not filled in yet); with `record`, an unknown venue is added for the owner. */
+  venueLookup(key: string, label: string, record: boolean): Promise<VenueHit>;
   importEvent(input: ImportEventInput): Promise<string>;
   /** Removes live future rows not in `seen`; a no-op when `feedSize` (ids the feed listed) is 0. */
   finishRun(sourceId: string, seen: string[], feedSize: number): Promise<number>;
@@ -61,19 +60,12 @@ export class PgImporterDb implements ImporterDb {
     return r.rows;
   }
 
-  async geocodeLookup(key: string): Promise<GeocodeHit> {
-    const r = await this.client.query<GeocodeHit>(
-      'select lat, lng, cached from public.geocode_lookup($1::text)',
-      [key],
+  async venueLookup(key: string, label: string, record: boolean): Promise<VenueHit> {
+    const r = await this.client.query<VenueHit>(
+      'select lat, lng from public.venue_lookup($1::text, $2::text, $3::boolean)',
+      [key, label, record],
     );
-    return r.rows[0] ?? { lat: null, lng: null, cached: false };
-  }
-
-  async geocodeStore(key: string, lat: number | null, lng: number | null): Promise<void> {
-    await this.client.query(
-      'select public.geocode_store($1::text, $2::double precision, $3::double precision)',
-      [key, lat, lng],
-    );
+    return r.rows[0] ?? { lat: null, lng: null };
   }
 
   async importEvent(e: ImportEventInput): Promise<string> {

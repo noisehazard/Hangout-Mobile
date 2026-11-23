@@ -8,13 +8,16 @@
 --                        until approved by hand).
 --   * imported_events  — one row per source event: pending / published /
 --                        rejected, and the hangout it became.
---   * geocode_cache    — address → point, so Nominatim is asked at most once.
+--   * import_venues    — the hand-kept venue list: venue → point. The importer
+--                        records venues it meets; Daniel fills in their
+--                        coordinates with set_venue. No third-party geocoder.
 --   * the Hangout host — a fixed auth user with no password (nobody can sign
 --                        in as it) and its verified profile.
 --   * hangout_importer — a login role with no table rights at all: it can only
---                        execute the five importer functions below.
---   * approve_imported_event / reject_imported_event — for Daniel in the SQL
---                        editor; nobody but the owner can execute them.
+--                        execute the four importer functions below.
+--   * approve_imported_event / reject_imported_event / set_venue — for Daniel
+--                        in the SQL editor; nobody but the owner can execute
+--                        them.
 --
 -- The rules the script must not be able to break live here, not in the
 -- script: only real vibes, https links, points within 25 km of the center,
@@ -70,18 +73,24 @@ create table if not exists public.imported_events (
 
 create index if not exists imported_events_event_id_idx on public.imported_events (event_id);
 
-create table if not exists public.geocode_cache (
-  address_key text primary key,
-  lat         double precision,  -- null lat/lng = looked up, not found
-  lng         double precision,
-  created_at  timestamptz not null default now()
+-- Earlier drafts of this migration had a Nominatim cache; re-applying drops it.
+drop function if exists public.geocode_lookup(text);
+drop function if exists public.geocode_store(text, double precision, double precision);
+drop table if exists public.geocode_cache;
+
+create table if not exists public.import_venues (
+  address_key  text primary key,
+  label        text not null,
+  lat          double precision,  -- null until set by hand with set_venue
+  lng          double precision,
+  last_seen_at timestamptz not null default now()
 );
 
 alter table public.import_sources  enable row level security;
 alter table public.imported_events enable row level security;
-alter table public.geocode_cache   enable row level security;
+alter table public.import_venues   enable row level security;
 
-revoke all on public.import_sources, public.imported_events, public.geocode_cache
+revoke all on public.import_sources, public.imported_events, public.import_venues
   from anon, authenticated, public;
 
 insert into public.import_sources (id, kind, url, organiser, trusted, default_theme) values
@@ -158,30 +167,26 @@ language sql stable security definer set search_path = public as $$
    order by s.id;
 $$;
 
--- Always one row. cached = false means "ask Nominatim": nothing stored, or an
--- unresolved entry older than 7 days (worth another try).
-create or replace function public.geocode_lookup(p_key text)
-returns table(lat double precision, lng double precision, cached boolean)
-language sql stable security definer set search_path = public as $$
-  select c.lat, c.lng, true
-    from public.geocode_cache c
-   where c.address_key = p_key
-     and (c.lat is not null or c.created_at > now() - interval '7 days')
-  union all
-  select null::double precision, null::double precision, false
-   where not exists (
-     select 1 from public.geocode_cache c
-      where c.address_key = p_key
-        and (c.lat is not null or c.created_at > now() - interval '7 days'));
-$$;
-
-create or replace function public.geocode_store(p_key text, p_lat double precision, p_lng double precision)
-returns void
-language sql security definer set search_path = public as $$
-  insert into public.geocode_cache (address_key, lat, lng, created_at)
-  values (p_key, p_lat, p_lng, now())
-  on conflict (address_key) do update
-    set lat = excluded.lat, lng = excluded.lng, created_at = excluded.created_at;
+-- Always one row: the venue's point, or nulls when it's unknown or has no
+-- coordinates yet. With p_record, an unknown venue is added (no point) so it
+-- shows up in Daniel's to-do list, and a known one gets its label and
+-- last_seen_at refreshed.
+create or replace function public.venue_lookup(p_key text, p_label text, p_record boolean)
+returns table(lat double precision, lng double precision)
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_record and nullif(btrim(p_key), '') is not null and nullif(btrim(p_label), '') is not null then
+    insert into public.import_venues as v (address_key, label, last_seen_at)
+    values (p_key, btrim(p_label), now())
+    on conflict (address_key) do update
+      set label = excluded.label, last_seen_at = excluded.last_seen_at;
+  end if;
+  return query
+    select v.lat, v.lng from public.import_venues v where v.address_key = p_key
+    union all
+    select null::double precision, null::double precision
+     where not exists (select 1 from public.import_venues v where v.address_key = p_key);
+end;
 $$;
 
 create or replace function public.import_event(
@@ -424,14 +429,31 @@ begin
 end;
 $$;
 
+-- Gives a recorded venue its point (owner only, in the SQL editor).
+create or replace function public.set_venue(p_key text, p_lat double precision, p_lng double precision)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.import_venues v where v.address_key = p_key) then
+    raise exception 'Unknown venue';
+  end if;
+  if p_lat is null or p_lng is null or p_lat not between -90 and 90 or p_lng not between -180 and 180
+     or ST_Distance(ST_SetSRID(ST_MakePoint(p_lng, p_lat), 4326)::geography,
+                    ST_SetSRID(ST_MakePoint(28.8638, 47.0105), 4326)::geography) > 25000 then
+    raise exception 'Venue is more than 25 km from Chișinău';
+  end if;
+  update public.import_venues v set lat = p_lat, lng = p_lng where v.address_key = p_key;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Grants. Postgres grants EXECUTE to PUBLIC and Supabase's default privileges
 -- to anon/authenticated on every new function: take all of that back.
 -- ---------------------------------------------------------------------------
 
 revoke all on function public.import_sources_list() from public, anon, authenticated;
-revoke all on function public.geocode_lookup(text) from public, anon, authenticated;
-revoke all on function public.geocode_store(text, double precision, double precision) from public, anon, authenticated;
+revoke all on function public.venue_lookup(text, text, boolean) from public, anon, authenticated;
+revoke all on function public.set_venue(text, double precision, double precision) from public, anon, authenticated, hangout_importer;
 revoke all on function public.import_event(text, text, text, text, text, text, double precision, double precision,
                                            text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke all on function public.finish_import_run(text, text[], integer) from public, anon, authenticated;
@@ -439,8 +461,7 @@ revoke all on function public.approve_imported_event(text, text) from public, an
 revoke all on function public.reject_imported_event(text, text) from public, anon, authenticated;
 
 grant execute on function public.import_sources_list() to hangout_importer;
-grant execute on function public.geocode_lookup(text) to hangout_importer;
-grant execute on function public.geocode_store(text, double precision, double precision) to hangout_importer;
+grant execute on function public.venue_lookup(text, text, boolean) to hangout_importer;
 grant execute on function public.import_event(text, text, text, text, text, text, double precision, double precision,
                                               text, timestamptz, timestamptz) to hangout_importer;
 grant execute on function public.finish_import_run(text, text[], integer) to hangout_importer;
