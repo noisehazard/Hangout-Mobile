@@ -5,6 +5,7 @@ export * from './time-window';
 export * from './events';
 export * from './friends';
 export * from './profiles';
+export * from './admin';
 export * from './client';
 export * from './contact';
 export * from './legal';

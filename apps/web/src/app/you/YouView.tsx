@@ -270,6 +270,7 @@ function YouPage() {
       </section>
 
       <section className="you-section you-links">
+        {me?.isAdmin && <Link href="/admin">Admin</Link>}
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
         <a href={supportHref}>Help &amp; feedback</a>

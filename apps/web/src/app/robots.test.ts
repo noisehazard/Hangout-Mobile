@@ -7,7 +7,7 @@ describe('crawling', () => {
     expect(robots().rules).toEqual({
       userAgent: '*',
       allow: ['/', '/e/'],
-      disallow: ['/create', '/e/*/edit'],
+      disallow: ['/create', '/e/*/edit', '/admin'],
     });
   });
 });

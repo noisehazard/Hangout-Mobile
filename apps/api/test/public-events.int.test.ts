@@ -6,7 +6,7 @@ import { PublicEventCardStrictSchema, PublicEventDetailStrictSchema, PublicEvent
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import type { Env } from '../src/config/env';
-import { localEnvJwks } from './helpers/local-env';
+import { LOCAL_SUPERUSER_URL, localEnvJwks } from './helpers/local-env';
 import { block, closeSeed, createEvent, createUser, deleteSeededUsers, disableLink, enableLink } from './helpers/seed';
 
 async function makeApp(e: Env): Promise<NestExpressApplication> {
@@ -157,7 +157,6 @@ describe('/v1/public/events (local Supabase)', () => {
 describe('/v1/public/listings (local Supabase)', () => {
   it('lists imported events not on the map for a signed-out visitor, with only https links', async () => {
     const { Pool } = await import('pg');
-    const { LOCAL_SUPERUSER_URL } = await import('./helpers/local-env');
     const su = new Pool({ connectionString: LOCAL_SUPERUSER_URL, max: 1 });
     const tag = `listing-test-${Date.now()}`;
     const starts = new Date(Date.now() + 2 * 86_400_000);

@@ -1,0 +1,65 @@
+/* Admin page. Builds on you.css (sections, rows) and globals.css (buttons); colours come from tokens.css. */
+
+.admin-notice:not(:empty) {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: 12px;
+  background: var(--color-bg-element);
+}
+.admin-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+.admin-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+}
+.admin-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.admin-title { overflow-wrap: anywhere; }
+.admin-source {
+  flex: none;
+  max-width: 50%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+.admin-actions .btn { padding: 8px var(--space-md); border-radius: 999px; }
+.admin-danger { color: var(--color-accent-strong); }
+.admin-danger:disabled,
+.admin-actions .btn-ghost:disabled { opacity: 0.5; cursor: default; }
+.admin-metric {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-weight: 700;
+}
+.admin-metric .muted { font-size: 0.75rem; font-weight: 400; }
+.admin-good { color: #1a8f4f; }
+.admin-bad { color: var(--color-accent-strong); }

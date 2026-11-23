@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AdminModule } from './admin/admin.module';
 import { AuthGuard } from './auth/auth.guard';
 import { JwtVerifier } from './auth/jwt-verifier';
 import { HttpExceptionFilter } from './common/http-exception.filter';
@@ -21,7 +22,7 @@ export class AppModule {
     return {
       module: AppModule,
       global: true,
-      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, FriendsModule, MessagesModule, PublicEventsModule, UsersModule],
+      imports: [DbModule.register(env.DATABASE_URL), MeModule, EventsModule, FriendsModule, MessagesModule, PublicEventsModule, UsersModule, AdminModule],
       controllers: [HealthController],
       providers: [
         { provide: ENV, useValue: env },

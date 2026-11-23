@@ -323,3 +323,53 @@ describe('profile client methods', () => {
     });
   });
 });
+
+describe('admin client methods', () => {
+  const KEY = { sourceId: 'afisha', externalId: '100673' };
+  const IMPORT = {
+    ...KEY,
+    source: 'afisha.md',
+    title: 'Hamlet',
+    description: null,
+    vibe: 'Chill',
+    locationName: 'Teatrul Satiricus',
+    lat: 47.02,
+    lng: 28.83,
+    startsAt: '2026-11-26T16:30:00.000Z',
+    endsAt: '2026-11-26T18:30:00.000Z',
+    url: 'http://afisha.md/event/1',
+  };
+
+  it('adminImports reads GET /admin/imports and drops a non-https link', async () => {
+    const { client, fetchMock } = make('abc', json({ imports: [IMPORT] }));
+    const { imports } = await client.adminImports();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.test/admin/imports');
+    expect(imports[0]?.title).toBe('Hamlet');
+    expect(imports[0]?.url).toBeNull();
+  });
+
+  it('adminApproveImport POSTs the key as the body and returns the hangout id', async () => {
+    const id = '3f2b8c1e-5a4d-4b7e-9c1a-2d3e4f5a6b7c';
+    const { client, fetchMock } = make('abc', json({ id }));
+    expect(await client.adminApproveImport(KEY)).toEqual({ id });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.test/admin/imports/approve');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual(KEY);
+  });
+
+  it('adminRemoveEvent DELETEs /admin/events/:id', async () => {
+    const { client, fetchMock } = make('abc', new Response(null, { status: 204 }));
+    await client.adminRemoveEvent('e1');
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.test/admin/events/e1');
+    expect(init.method).toBe('DELETE');
+  });
+
+  it('a 403 becomes ApiError forbidden', async () => {
+    const { client } = make('abc', json({ error: { code: 'forbidden', message: 'Admins only' } }, 403));
+    const err = await client.adminReports().catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.code).toBe('forbidden');
+  });
+});

@@ -178,4 +178,13 @@ describe('YouView', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalled();
   });
+
+  it('shows the Admin link only to admins', async () => {
+    const { unmount } = render(<YouView />);
+    expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
+    unmount();
+    sessionState = { ...sessionState, me: { ...me, isAdmin: true } };
+    render(<YouView />);
+    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
+  });
 });

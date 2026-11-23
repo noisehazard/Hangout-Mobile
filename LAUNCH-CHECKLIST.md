@@ -522,7 +522,14 @@ section 4 to that run.
      lets the importer fill a venue that has no point yet with an OpenStreetMap
      point (never one you placed), and makes `set_venue` mark its point as yours.
      Check: `select has_function_privilege('hangout_importer', 'public.place_venue(text,float8,float8,text)', 'execute') and not has_function_privilege('anon', 'public.place_venue(text,float8,float8,text)', 'execute') as migration_0032_ok;`
-  3. **Moderating imports** (SQL editor, as the owner; nobody else can run these).
+  2e. Apply `0033_admin_imports.sql` **after `0032`** (`0033 needs 0032 applied first`
+     otherwise). It adds `admin_list_imported()`, `admin_approve_imported(...)` and
+     `admin_reject_imported(...)`: the same approve/reject, for signed-in admins,
+     behind the website's `/admin` page.
+     Check: `select has_function_privilege('authenticated', 'public.admin_approve_imported(text,text)', 'execute') and not has_function_privilege('anon', 'public.admin_approve_imported(text,text)', 'execute') as migration_0033_ok;`
+  3. **Moderating imports.** Easiest: sign in on the website with your admin
+     account and open `/admin` (also linked from `/you`): approve or reject each
+     waiting event there. Or in the SQL editor, as the owner:
      Untrusted sources (afisha) and anything over the 60-live-hangout cap wait as
      `pending`:
 

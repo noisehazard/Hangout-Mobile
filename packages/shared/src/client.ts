@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+import {
+  AdminMetricsSchema,
+  type AdminReport,
+  AdminReportListSchema,
+  type ImportKey,
+  type PendingImport,
+  PendingImportListSchema,
+  type SoftLaunchMetrics,
+} from './admin';
 import { ApiError, ApiErrorBody } from './errors';
 import {
   type BBox,
@@ -80,6 +89,15 @@ export type ApiClient = {
   acceptInvite(id: string): Promise<void>;
   declineInvite(id: string): Promise<void>;
   inviteFriend(eventId: string, friendId: string): Promise<void>;
+  /** Admins only (403 otherwise). */
+  adminReports(): Promise<{ reports: AdminReport[] }>;
+  adminResolveReport(id: string): Promise<void>;
+  adminRemoveEvent(id: string): Promise<void>;
+  adminBanUser(id: string): Promise<void>;
+  adminMetrics(): Promise<{ metrics: SoftLaunchMetrics | null }>;
+  adminImports(): Promise<{ imports: PendingImport[] }>;
+  adminApproveImport(key: ImportKey): Promise<{ id: string }>;
+  adminRejectImport(key: ImportKey): Promise<void>;
 };
 
 export type ApiClientOptions = {
@@ -270,6 +288,30 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     },
     async inviteFriend(eventId, friendId) {
       await request('POST', `${ev(eventId)}/invites`, { body: { friendId } });
+    },
+    async adminReports() {
+      return parse(await request('GET', '/admin/reports'), AdminReportListSchema);
+    },
+    async adminResolveReport(id) {
+      await request('POST', `/admin/reports/${encodeURIComponent(id)}/resolve`);
+    },
+    async adminRemoveEvent(id) {
+      await request('DELETE', `/admin/events/${encodeURIComponent(id)}`);
+    },
+    async adminBanUser(id) {
+      await request('POST', `/admin/users/${encodeURIComponent(id)}/ban`);
+    },
+    async adminMetrics() {
+      return parse(await request('GET', '/admin/metrics'), AdminMetricsSchema);
+    },
+    async adminImports() {
+      return parse(await request('GET', '/admin/imports'), PendingImportListSchema);
+    },
+    async adminApproveImport(key) {
+      return parse(await request('POST', '/admin/imports/approve', { body: key }), IdSchema);
+    },
+    async adminRejectImport(key) {
+      await request('POST', '/admin/imports/reject', { body: key });
     },
   };
 }
