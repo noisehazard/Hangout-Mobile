@@ -1,0 +1,55 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Luma//Founders Running Club//EN
+X-WR-CALNAME:Founders Running Club
+X-WR-CALDESC:Luma Calendar
+REFRESH-INTERVAL;VALUE=DURATION:PT12H
+X-PUBLISHED-TTL:PT12H
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+DTSTART:20230603T163000Z
+DTEND:20230603T180000Z
+DTSTAMP:20261123T090610Z
+ORGANIZER;CN="Founders Running Club":MAILTO:calendar-invite@lu.ma
+UID:evt-MPCXEMLLYsUNIoq@events.lu.ma
+SUMMARY:Founders Running Club @ SF #TechWeek
+DESCRIPTION:Get up-to-date information at: https://luma.com/9b8gflk8\n\nAd
+ dress:\nWilliam McKinley Monument\nSan Francisco, California\nUnited State
+ s\n\nHosted by Founders Running Club
+LOCATION:William McKinley Monument, San Francisco, CA 94117, USA
+GEO:37.773108;-122.441484
+SEQUENCE:217587970
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261128T070000Z
+DTEND:20261128T083000Z
+DTSTAMP:20261123T090610Z
+ORGANIZER;CN="Founders Running Club":MAILTO:calendar-invite@lu.ma
+UID:evt-Q78AjTwcoel99Ik@events.lu.ma
+SUMMARY:Founders Running Club :: Kyiv
+DESCRIPTION:Get up-to-date information at: https://luma.com/w13dnllo\n\nAd
+ dress:\nPoshtova Square\nNext to Mac\nKyiv, Kyiv\nUkraine\n\nHosted by Fou
+ nders Running Club
+LOCATION:Poshtova Square, Naberezhne shose, 2, Kyiv, Ukraine, 02000
+GEO:50.459055;30.525997
+SEQUENCE:217587970
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261128T073000Z
+DTEND:20261128T090000Z
+DTSTAMP:20261123T090610Z
+ORGANIZER;CN="Founders Running Club":MAILTO:calendar-invite@lu.ma
+UID:evt-OPwAuYhXfg9Ei9v@events.lu.ma
+SUMMARY:Founders Running Club :: Chisinau
+DESCRIPTION:Get up-to-date information at: https://luma.com/frcchisinau\n
+ \nAddress:\nGreen Theater\nChișinău, Chișinău\nMoldova\n\nHosted by Fo
+ unders Running Club & 4 others
+LOCATION:Green Theater, Strada Timiş, Chișinău, Moldova
+GEO:47.016678399999996;28.8195614
+SEQUENCE:217587970
+STATUS:TENTATIVE
+END:VEVENT
+END:VCALENDAR

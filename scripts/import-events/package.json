@@ -1,0 +1,23 @@
+{
+  "name": "@hangout/import-events",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Imports real Chisinau events (Luma ICS feeds, afisha.md) through the hangout_importer database role.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "import": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@hangout/shared": "*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.19.0",
+    "typescript": "~6.0.3",
+    "vitest": "^3.2.0"
+  }
+}

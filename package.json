@@ -3,7 +3,8 @@
   "private": true,
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "scripts/import-events"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
