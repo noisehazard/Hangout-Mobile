@@ -67,12 +67,14 @@ export function MoreEvents({ center, filters }: { center: LatLng; filters: Filte
                   {style.emoji}
                 </span>
                 <span className="more-event-body">
-                  <span className="more-event-when">{whenLabel(l.startsAt, l.endsAt)}</span>
+                  <span className="more-event-meta">
+                    <span className="more-event-when">{whenLabel(l.startsAt, l.endsAt)}</span>
+                    <span className="more-event-source" data-testid="source-tag">
+                      From {l.source} ↗
+                    </span>
+                  </span>
                   <span className="more-event-title">{l.title}</span>
                   {l.locationName && <span className="more-event-place">{l.locationName}</span>}
-                </span>
-                <span className="more-event-source" data-testid="source-tag">
-                  From {l.source} ↗
                 </span>
               </a>
             </li>
