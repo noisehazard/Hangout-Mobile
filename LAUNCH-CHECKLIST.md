@@ -498,6 +498,14 @@ section 4 to that run.
        and not has_function_privilege('anon', 'public.set_venue(text,float8,float8)', 'execute')
        as migration_0029_ok;
      ```
+  2b. Apply `0030_event_sources.sql` **after `0029`** (it stops with
+     `0030 needs 0029 applied first` otherwise). It adds `import_sources.label`
+     (`Luma`, `afisha.md`) and `event_sources(uuid[])`, which the API uses to tag
+     imported hangouts "From afisha.md" / "From Luma" with a link to the original
+     listing. Anon may call it: it returns only the source label and listing URL
+     of published imported hangouts that are public and haven't ended. Check:
+     `select has_function_privilege('anon', 'public.event_sources(uuid[])', 'execute') and (select count(*) = 0 from public.import_sources where label is null) as migration_0030_ok;`
+     A source added later by hand should get a `label`; without one the tag shows its id.
   3. **Moderating imports** (SQL editor, as the owner; nobody else can run these).
      Untrusted sources (afisha) and anything over the 60-live-hangout cap wait as
      `pending`:

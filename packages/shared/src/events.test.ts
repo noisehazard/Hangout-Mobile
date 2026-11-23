@@ -127,3 +127,20 @@ describe('BBoxSchema', () => {
     expect(r.error?.issues[0]?.message).toBe('Invalid area');
   });
 });
+
+describe('source (where an imported hangout came from)', () => {
+  it('keeps a source with an https listing link', () => {
+    const c = PublicEventCardStrictSchema.parse({ ...CARD, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1' } });
+    expect(c.source).toEqual({ name: 'afisha.md', url: 'https://afisha.md/ro/events/1' });
+  });
+  it('a missing source (older API) parses as null', () => {
+    expect(PublicEventCardSchema.parse(CARD).source).toBeNull();
+  });
+  it('a non-https link is dropped but the tag stays', () => {
+    const c = PublicEventCardSchema.parse({ ...CARD, source: { name: 'afisha.md', url: 'javascript:alert(1)' } });
+    expect(c.source).toEqual({ name: 'afisha.md', url: null });
+  });
+  it('a malformed source becomes null instead of failing the card', () => {
+    expect(PublicEventCardSchema.parse({ ...CARD, source: { name: '' } }).source).toBeNull();
+  });
+});

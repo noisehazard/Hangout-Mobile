@@ -1,6 +1,6 @@
 'use client';
 
-import type { PublicEventDetail } from '@hangout/shared';
+import type { EventSource, PublicEventDetail } from '@hangout/shared';
 import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 
@@ -37,6 +37,21 @@ export function Hero({ event }: { event: HeroEvent }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** "From afisha.md · See the original listing ↗" on imported hangouts; nothing on people's own. */
+export function SourceLine({ source }: { source: EventSource }) {
+  if (!source) return null;
+  return (
+    <p className="hangout-source" data-testid="source-tag">
+      <span className="hangout-source-tag">From {source.name}</span>
+      {source.url && (
+        <a href={source.url} target="_blank" rel="noopener noreferrer">
+          See the original listing ↗
+        </a>
+      )}
+    </p>
   );
 }
 
@@ -100,6 +115,7 @@ export function PublicHangout({ event, onJoin, joining, loadingSignedIn = false,
           <h1 className="hangout-title">{event.title}</h1>
           <VibeLine event={event} />
           {event.business?.verified && <p className="hangout-business">✔ Hosted by {event.business.name}</p>}
+          <SourceLine source={event.source} />
 
           {event.description && (
             <section className="hangout-section" aria-label="About">

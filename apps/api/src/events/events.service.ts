@@ -10,6 +10,7 @@ import {
   type Person,
 } from '@hangout/shared';
 import { parseAreaQuery } from '../common/area-query';
+import { withSources } from '../common/event-sources';
 import { hasControlOrSpace, storageObjectHref, type StorageUrls, storageUrls } from '../common/storage-url';
 import type { Claims } from '../auth/jwt-verifier';
 import { ENV, type Env } from '../config/env';
@@ -49,7 +50,10 @@ async function toCards(tx: CallerTx, rows: EventRow[], urls: StorageUrls): Promi
     tx,
     rows.map((r) => r.host_id),
   );
-  return rows.map((r) => toEventCard(r, avatars.get(r.host_id) ?? null, urls));
+  return withSources(
+    tx,
+    rows.map((r) => toEventCard(r, avatars.get(r.host_id) ?? null, urls)),
+  );
 }
 
 @Injectable()
@@ -224,7 +228,9 @@ export class EventsService {
         const t = await tx.execute(sql`select public.my_event_link_token(${id}::uuid) as t`);
         linkToken = (t.rows[0] as { t: string | null } | undefined)?.t ?? null;
       }
-      return toEventDetail(row, avatars.get(row.host_id) ?? null, attendees, claims.sub, linkToken, this.urls);
+      const detail = toEventDetail(row, avatars.get(row.host_id) ?? null, attendees, claims.sub, linkToken, this.urls);
+      const [withSource] = await withSources(tx, [detail]);
+      return withSource!;
     });
   }
 

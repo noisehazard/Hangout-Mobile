@@ -47,6 +47,7 @@ describe('toEventCard', () => {
       endsAt: '2026-11-21T12:00:00.000Z',
       goingCount: 3,
       business: null,
+      source: null,
       host: { id: HOST, handle: 'maria', avatarUrl: AVATAR },
       approximate: true,
       visibility: 'friends',

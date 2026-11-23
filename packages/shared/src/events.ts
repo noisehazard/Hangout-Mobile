@@ -26,6 +26,20 @@ export const ImageUrlSchema = z.string().url().nullable().catch(null);
 
 export const BusinessSchema = z.object({ name: z.string(), verified: z.boolean() }).nullable();
 
+/**
+ * Where an imported hangout came from ("afisha.md", "Luma") and its original listing.
+ * Null for people's own hangouts. A missing or malformed value becomes null, and a link that
+ * isn't https becomes null, so older API versions and odd source data never break a parse.
+ */
+export const EventSourceSchema = z
+  .object({
+    name: z.string().min(1).max(60),
+    url: z.string().url().startsWith('https://').nullable().catch(null),
+  })
+  .nullable()
+  .catch(null);
+export type EventSource = z.infer<typeof EventSourceSchema>;
+
 export const PersonSchema = z.object({
   id: z.string().uuid(),
   handle: z.string().nullable(),
@@ -46,6 +60,7 @@ export const PublicEventCardSchema = z.object({
   endsAt: iso(),
   goingCount: z.number().int(),
   business: BusinessSchema,
+  source: EventSourceSchema,
 });
 export const PublicEventCardStrictSchema = PublicEventCardSchema.strict();
 export type PublicEventCard = z.infer<typeof PublicEventCardSchema>;

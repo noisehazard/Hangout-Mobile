@@ -17,7 +17,7 @@ import { Chat } from './Chat';
 import { EventWhen } from './EventWhen';
 import { HostActions } from './HostActions';
 import { InvitePicker } from './InvitePicker';
-import { Hero, MapSection, PublicHangout, VibeLine } from './PublicHangout';
+import { Hero, MapSection, PublicHangout, SourceLine, VibeLine } from './PublicHangout';
 
 export type InitialPublic = PublicEventDetail | null | 'unavailable';
 
@@ -163,6 +163,7 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
           <h1 className="hangout-title">{event.title}</h1>
           <VibeLine event={event} />
           {event.business?.verified && <p className="hangout-business">✔ Hosted by {event.business.name}</p>}
+          <SourceLine source={event.source} />
           {event.visibility !== 'public' && (
             <p className="hangout-private">🔒 {event.visibility === 'friends' ? 'Friends only' : 'Close friends'}</p>
           )}

@@ -31,6 +31,11 @@
 }
 .hangout-private, .hangout-business { margin: 0 0 var(--space-sm); font-weight: 600; }
 .hangout-business { color: var(--color-success); }
+.hangout-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin: 0 0 var(--space-sm); }
+.hangout-source-tag {
+  display: inline-flex; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--color-border);
+  font-size: 0.8125rem; font-weight: 700;
+}
 
 .hangout-section { padding: var(--space-lg) 0; border-top: 1px solid var(--color-border); }
 .hangout-section:first-of-type { margin-top: var(--space-md); }

@@ -16,6 +16,7 @@ const detail: PublicEventDetail = {
   endsAt: '2030-01-01T20:00:00.000Z',
   goingCount: 5,
   business: null,
+  source: null,
   description: 'Bring a game',
   visibility: 'public',
 };

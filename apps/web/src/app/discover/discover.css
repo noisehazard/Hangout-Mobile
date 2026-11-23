@@ -139,6 +139,7 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .discover-badge-business { top: auto; bottom: 12px; color: var(--color-success); }
+.discover-badge-source { left: auto; right: 12px; max-width: calc(50% - 18px); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #2fbf71; box-shadow: 0 0 0 3px rgba(47, 191, 113, 0.25); }
 .discover-card-body { padding-top: 10px; }
 .discover-card-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm); }

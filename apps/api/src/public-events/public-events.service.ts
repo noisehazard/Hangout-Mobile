@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { type PublicEventCard, type PublicEventDetail, type PublicEventList } from '@hangout/shared';
 import { parseAreaQuery } from '../common/area-query';
+import { withSources } from '../common/event-sources';
 import type { Claims } from '../auth/jwt-verifier';
 import { type StorageUrls, storageUrls } from '../common/storage-url';
 import { ENV, type Env } from '../config/env';
@@ -39,6 +40,7 @@ function toCard(r: Row, urls: StorageUrls): PublicEventCard {
     endsAt: iso(r.ends_at),
     goingCount: Number(r.attendee_count),
     business: r.business ?? null,
+    source: null, // filled in by withSources
   };
 }
 
@@ -55,23 +57,28 @@ export class PublicEventsService {
 
   async browse(claims: Claims, query: Record<string, unknown>): Promise<PublicEventList> {
     const { box: b, from, to, vibe } = parseAreaQuery(query);
-    const rows = await this.db.asCaller(claims, async (tx) => {
+    const { events, count } = await this.db.asCaller(claims, async (tx) => {
       const r = await tx.execute(sql`
         select * from public.browse_events(
           ${b.minLat}::double precision, ${b.minLng}::double precision,
           ${b.maxLat}::double precision, ${b.maxLng}::double precision,
           ${from ?? null}::timestamptz, ${to ?? null}::timestamptz, ${vibe ?? null}::text)`);
-      return r.rows as Row[];
+      const rows = r.rows as Row[];
+      return { events: await withSources(tx, rows.map((x) => toCard(x, this.urls))), count: rows.length };
     });
-    return { events: rows.map((r) => toCard(r, this.urls)), truncated: rows.length === MAX_ROWS };
+    return { events, truncated: count === MAX_ROWS };
   }
 
   async detail(claims: Claims, id: string, token: string | undefined): Promise<PublicEventDetail> {
-    const row = await this.db.asCaller(claims, async (tx) => {
+    const found = await this.db.asCaller(claims, async (tx) => {
       const r = await tx.execute(sql`select * from public.get_event_public(${id}::uuid, ${token ?? null}::uuid)`);
-      return r.rows[0] as Row | undefined;
+      const row = r.rows[0] as Row | undefined;
+      if (!row) return undefined;
+      const [card] = await withSources(tx, [toCard(row, this.urls)]);
+      return { row, card: card! };
     });
-    if (!row) throw new NotFoundException('This hangout is private or no longer exists');
-    return { ...toCard(row, this.urls), description: row.description ?? '', visibility: row.visibility ?? 'public' };
+    if (!found) throw new NotFoundException('This hangout is private or no longer exists');
+    const { row, card } = found;
+    return { ...card, description: row.description ?? '', visibility: row.visibility ?? 'public' };
   }
 }

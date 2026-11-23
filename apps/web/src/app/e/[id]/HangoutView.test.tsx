@@ -52,6 +52,7 @@ const pub: PublicEventDetail = {
   endsAt: '2030-01-01T20:00:00.000Z',
   goingCount: 5,
   business: null,
+  source: null,
   description: 'Bring a game',
   visibility: 'public',
 };
@@ -98,6 +99,27 @@ describe('HangoutView signed out', () => {
     expect(screen.queryByRole('region', { name: "Who's going" })).toBeNull();
     expect(container.querySelector('[data-slot="chat"]')).toBeNull();
     expect(api.getEvent).not.toHaveBeenCalled();
+  });
+
+  it('tags an imported hangout and links to the original listing in a new tab', () => {
+    render(
+      <HangoutView
+        id={ID}
+        k={undefined}
+        initial={{ ...pub, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1' } }}
+      />,
+    );
+    expect(screen.getByTestId('source-tag')).toHaveTextContent('From afisha.md');
+    const link = screen.getByRole('link', { name: /original listing/ });
+    expect(link).toHaveAttribute('href', 'https://afisha.md/ro/events/1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('shows the tag without a link when the source has none', () => {
+    render(<HangoutView id={ID} k={undefined} initial={{ ...pub, source: { name: 'Luma', url: null } }} />);
+    expect(screen.getByTestId('source-tag')).toHaveTextContent('From Luma');
+    expect(screen.queryByRole('link', { name: /original listing/ })).toBeNull();
   });
 
   it('"Sign in to join" goes through useRequireAuth, joins with the token, then loads the signed-in view', async () => {

@@ -450,6 +450,32 @@ describe('event importer (local Supabase)', () => {
     }
   });
 
+  it('event_sources (0030), as anon: a published import → its source and URL; a pending import, a missing id and a non-imported hangout → absent', async () => {
+    await su.query('update public.import_sources set label = $2 where id = $1', [TRUSTED, 'Luma']);
+    expect(await importEvent({ id: 'sourced', url: 'https://luma.com/sourced' })).toBe('created');
+    const published = (await row(TRUSTED, 'sourced'))?.event_id as string;
+    expect(await importEvent({ source: UNTRUSTED, id: 'unsourced', organiser: null })).toBe('pending');
+    const { rows: own } = await su.query<{ id: string }>(
+      "select id from public.events where host_id <> $1 and visibility = 'public' and ends_at > now() limit 1",
+      [HOST_ID],
+    );
+    const ids = [published, '00000000-0000-4000-a000-000000000000', ...own.map((o) => o.id)];
+    const client = await su.connect();
+    try {
+      await client.query('begin');
+      await client.query('set local role anon');
+      const { rows } = await client.query('select * from public.event_sources($1::uuid[])', [ids]);
+      expect(rows).toEqual([{ event_id: published, source_label: 'Luma', url: 'https://luma.com/sourced' }]);
+    } finally {
+      await client.query('rollback');
+      client.release();
+    }
+    // A source without a label shows its id.
+    await su.query('update public.import_sources set label = null where id = $1', [TRUSTED]);
+    const { rows } = await su.query('select source_label from public.event_sources($1::uuid[])', [[published]]);
+    expect(rows).toEqual([{ source_label: TRUSTED }]);
+  });
+
   it('importer role cannot select/insert/update/delete events, profiles, imported_events, import_sources; cannot call approve_imported_event or reject_imported_event', async () => {
     const denied = /permission denied/;
     for (const table of ['events', 'profiles', 'imported_events', 'import_sources', 'import_venues']) {

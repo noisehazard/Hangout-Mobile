@@ -54,6 +54,7 @@ const detail = (over: Partial<EventDetail> = {}): EventDetail => ({
   endsAt: '2030-01-01T20:00:00.000Z',
   goingCount: 1,
   business: null,
+  source: null,
   host: { id: HOST, handle: 'maria', avatarUrl: null },
   approximate: false,
   visibility: 'friends',

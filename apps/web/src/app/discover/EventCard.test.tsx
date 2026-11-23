@@ -17,6 +17,7 @@ const pub: PublicEventCard = {
   endsAt: '2030-01-01T20:00:00.000Z',
   goingCount: 5,
   business: null,
+  source: null,
 };
 
 const signedIn: SignedInCard = {
@@ -63,5 +64,15 @@ describe('EventCard', () => {
   it('names a verified business host on a public card', () => {
     render(<EventCard event={{ ...pub, business: { name: 'Vinăria X', verified: true } }} center={null} />);
     expect(screen.getByText(/Vinăria X/)).toBeInTheDocument();
+  });
+
+  it('tags an imported hangout with its source', () => {
+    render(<EventCard event={{ ...pub, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1' } }} center={null} />);
+    expect(screen.getByTestId('source-tag')).toHaveTextContent('From afisha.md');
+  });
+
+  it("shows no source tag on people's own hangouts", () => {
+    render(<EventCard event={pub} center={null} />);
+    expect(screen.queryByTestId('source-tag')).toBeNull();
   });
 });

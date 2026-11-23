@@ -38,6 +38,7 @@ export function toEventCard(r: EventRow, hostAvatarUrl: string | null, urls: Sto
     endsAt: iso(r.ends_at),
     goingCount: Number(r.attendee_count),
     business: null,
+    source: null, // filled in by withSources
     host: { id: r.host_id, handle: r.host_handle, avatarUrl: urls.avatar(hostAvatarUrl) },
     approximate: r.approximate,
     visibility: r.visibility,
