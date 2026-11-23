@@ -31,6 +31,7 @@ jobs:
       - name: Check the database secret
         env:
           IMPORTER_DATABASE_URL: ${{ secrets.IMPORTER_DATABASE_URL }}
+          IMPORTER_CONTACT_URL: ${{ vars.IMPORTER_CONTACT_URL }}
         run: |
           if [ -z "$IMPORTER_DATABASE_URL" ]; then
             echo "::error::The IMPORTER_DATABASE_URL secret is not set. Add it under Settings > Secrets and variables > Actions (see LAUNCH-CHECKLIST.md)."
@@ -42,6 +43,7 @@ jobs:
       - name: Import
         env:
           IMPORTER_DATABASE_URL: ${{ secrets.IMPORTER_DATABASE_URL }}
+          IMPORTER_CONTACT_URL: ${{ vars.IMPORTER_CONTACT_URL }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then

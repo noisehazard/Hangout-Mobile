@@ -1,6 +1,6 @@
 import { PgImporterDb } from './db.js';
 import { PoliteFetcher, userAgentFor } from './http.js';
-import { runImport } from './run.js';
+import { exitCodeFor, runImport } from './run.js';
 import { VenueBook } from './venues.js';
 
 async function main(): Promise<number> {
@@ -19,8 +19,7 @@ async function main(): Promise<number> {
     const summary = await runImport({ db, fetcher, venues, now: new Date(), dryRun, log });
     console.log(`\nSummary${dryRun ? ' (dry run, nothing written)' : ''}:`);
     console.table(summary.perSource);
-    const results = Object.values(summary.perSource);
-    return results.length > 0 && results.every((r) => r.failed) ? 1 : 0;
+    return exitCodeFor(summary);
   } finally {
     try {
       await db.close();

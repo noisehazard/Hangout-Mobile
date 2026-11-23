@@ -261,6 +261,11 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
   return s;
 }
 
+/** Any failed source (broken feed, robots block) turns the run red; a quiet day stays green. */
+export function exitCodeFor(summary: RunSummary): number {
+  return Object.values(summary.perSource).some((r) => r.failed) ? 1 : 0;
+}
+
 export async function runImport(deps: RunDeps): Promise<RunSummary> {
   const perSource: Record<string, SourceSummary> = {};
   for (const source of await deps.db.sources()) {

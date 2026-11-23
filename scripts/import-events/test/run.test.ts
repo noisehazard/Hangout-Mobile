@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { runImport, type RunDeps } from '../src/run.js';
+import { exitCodeFor, runImport, type RunDeps } from '../src/run.js';
 import { VenueBook } from '../src/venues.js';
 import { AFISHA, FakeDb, LUMA, mapFetcher } from './fakes.js';
 
@@ -245,5 +245,16 @@ describe('runImport: failures and dry run', () => {
     expect(db.venues.has('new hall')).toBe(false);
     expect(logs).toContain('would import: 2026-11-28T07:30:00.000Z Founders Running Club :: Chisinau @ Green Theater');
     expect(logs).toContain('would import: 2026-11-25T17:00:00.000Z Organ night @ Sala cu Orgă');
+  });
+});
+
+describe('exitCodeFor', () => {
+  const src = (failed: boolean) => ({ seen: 0, created: 0, failed }) as never;
+  it('is 1 when any source failed', () => {
+    expect(exitCodeFor({ perSource: { a: src(false), b: src(true) } })).toBe(1);
+  });
+  it('is 0 on a quiet day with no failures', () => {
+    expect(exitCodeFor({ perSource: { a: src(false) } })).toBe(0);
+    expect(exitCodeFor({ perSource: {} })).toBe(0);
   });
 });
