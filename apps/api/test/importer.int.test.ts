@@ -14,17 +14,28 @@ import { assertLocalDatabase, LOCAL_IMPORTER_URL, LOCAL_SUPERUSER_URL } from './
 
 const HOST_ID = '00000000-0000-4000-a000-00000000e7e1';
 const CENTER = { lat: 47.0105, lng: 28.8638 };
+/**
+ * Where test events go: ~20 km south of the center, inside the 25 km limit but well away from the
+ * small areas around the center other suites read at the same time (they compare two reads of
+ * the same area, so an event appearing between them would break them).
+ */
+const SPOT = { lat: 46.8305, lng: 28.8638 };
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 
 const run = randomBytes(4).toString('hex');
 const TRUSTED = `test-trusted-${run}`;
 const UNTRUSTED = `test-untrusted-${run}`;
+/** Used only by the finish_import_run test, so its expected count is fixed. */
+const FINISH = `test-finish-${run}`;
+const SOURCES = [TRUSTED, UNTRUSTED, FINISH];
 
 assertLocalDatabase(LOCAL_SUPERUSER_URL);
 assertLocalDatabase(LOCAL_IMPORTER_URL);
 const su = new Pool({ connectionString: LOCAL_SUPERUSER_URL, max: 2 });
 const importer = new Pool({ connectionString: LOCAL_IMPORTER_URL, max: 1 });
+/** A second importer connection, for two runs at once. */
+const importer2 = new Pool({ connectionString: LOCAL_IMPORTER_URL, max: 1 });
 
 type Input = {
   source?: string;
@@ -53,8 +64,8 @@ function args(i: Input): unknown[] {
     i.organiser === undefined ? 'Founders Running Club' : i.organiser,
     i.url ?? 'https://luma.com/x',
     i.theme ?? 'Sports',
-    i.lat ?? CENTER.lat,
-    i.lng ?? CENTER.lng,
+    i.lat ?? SPOT.lat,
+    i.lng ?? SPOT.lng,
     i.place === undefined ? 'Parcul Valea Morilor' : i.place,
     start.toISOString(),
     end?.toISOString() ?? null,
@@ -64,8 +75,8 @@ function args(i: Input): unknown[] {
 const IMPORT_SQL =
   'select public.import_event($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11::timestamptz) as r';
 
-async function importEvent(i: Input): Promise<string> {
-  const { rows } = await importer.query<{ r: string }>(IMPORT_SQL, args(i));
+async function importEvent(i: Input, pool: Pool = importer): Promise<string> {
+  const { rows } = await pool.query<{ r: string }>(IMPORT_SQL, args(i));
   return rows[0].r;
 }
 
@@ -99,8 +110,9 @@ beforeAll(async () => {
   await su.query(
     `insert into public.import_sources (id, kind, url, organiser, trusted, default_theme) values
        ($1, 'luma_ics', 'https://example.invalid/trusted.ics', 'Founders Running Club', true, 'Sports'),
-       ($2, 'afisha', 'https://example.invalid/sitemap.xml', null, false, 'Chill')`,
-    [TRUSTED, UNTRUSTED],
+       ($2, 'afisha', 'https://example.invalid/sitemap.xml', null, false, 'Chill'),
+       ($3, 'afisha', 'https://example.invalid/finish.xml', null, false, 'Chill')`,
+    SOURCES,
   );
 });
 
@@ -108,11 +120,12 @@ afterAll(async () => {
   await su.query(
     `delete from public.events where id in
        (select event_id from public.imported_events where source_id = any($1::text[]) and event_id is not null)`,
-    [[TRUSTED, UNTRUSTED]],
+    [SOURCES],
   );
-  await su.query('delete from public.imported_events where source_id = any($1::text[])', [[TRUSTED, UNTRUSTED]]);
-  await su.query('delete from public.import_sources where id = any($1::text[])', [[TRUSTED, UNTRUSTED]]);
+  await su.query('delete from public.imported_events where source_id = any($1::text[])', [SOURCES]);
+  await su.query('delete from public.import_sources where id = any($1::text[])', [SOURCES]);
   await importer.end();
+  await importer2.end();
   await su.end();
 });
 
@@ -152,7 +165,7 @@ describe('event importer (local Supabase)', () => {
   });
 
   it('trusted source: created → public, exact, hosted by the Hangout profile, description "Organised by Founders Running Club. Details and tickets: https://luma.com/x"', async () => {
-    expect(await importEvent({ id: 'created', lat: 47.0166784, lng: 28.8195614 })).toBe('created');
+    expect(await importEvent({ id: 'created', lat: 46.8316784, lng: 28.8695614 })).toBe('created');
     const r = await row(TRUSTED, 'created');
     expect(r?.status).toBe('published');
     const e = await event(r?.event_id);
@@ -169,8 +182,8 @@ describe('event importer (local Supabase)', () => {
       photo_url: null,
       attendees: 0,
     });
-    expect(e?.lat).toBeCloseTo(47.0166784, 6);
-    expect(e?.lng).toBeCloseTo(28.8195614, 6);
+    expect(e?.lat).toBeCloseTo(46.8316784, 6);
+    expect(e?.lng).toBeCloseTo(28.8695614, 6);
   });
 
   it('a missing end time becomes start + 2 hours', async () => {
@@ -306,34 +319,83 @@ describe('event importer (local Supabase)', () => {
     expect(await importEvent({ id: 'under-cap' })).toBe('created');
   });
 
-  it('finish_import_run with [] → 0 and nothing deleted; with ["a"] → deletes unseen future rows only, keeps started ones', async () => {
-    const SRC = UNTRUSTED;
-    expect(await importEvent({ source: SRC, id: 'a', organiser: null })).toBe('pending');
-    expect(await importEvent({ source: SRC, id: 'b', organiser: null })).toBe('pending');
-    await su.query('select public.approve_imported_event($1, $2)', [SRC, 'b']);
-    expect(await importEvent({ source: SRC, id: 'started', organiser: null, startsIn: -HOUR, endsIn: HOUR })).toBe(
-      'pending',
-    );
-    const bEvent = (await row(SRC, 'b'))?.event_id;
+  it('finish_import_run with [] → 0 and nothing deleted; with ["a"] → deletes unseen future live rows only, keeps started ones and tombstones', async () => {
+    const pending = (id: string, extra: Partial<Input> = {}) =>
+      importEvent({ source: FINISH, id, organiser: null, ...extra });
+    const approve = (id: string) => su.query('select public.approve_imported_event($1, $2)', [FINISH, id]);
+    for (const id of ['a', 'b', 'c', 'rej', 'gone']) expect(await pending(id)).toBe('pending');
+    expect(await pending('started', { startsIn: -HOUR, endsIn: HOUR })).toBe('pending');
+    await approve('b');
+    await su.query('select public.reject_imported_event($1, $2)', [FINISH, 'rej']);
+    await approve('gone');
+    await su.query('delete from public.events where id = $1', [(await row(FINISH, 'gone'))?.event_id]);
+    const bEvent = (await row(FINISH, 'b'))?.event_id;
     const countRows = async () =>
-      (await su.query('select count(*)::int as n from public.imported_events where source_id = $1', [SRC])).rows[0].n;
-    const before = await countRows();
+      (await su.query('select count(*)::int as n from public.imported_events where source_id = $1', [FINISH])).rows[0]
+        .n;
+    expect(await countRows()).toBe(6);
 
-    expect(await finishRun(SRC, [])).toBe(0);
-    expect(await countRows()).toBe(before);
+    expect(await finishRun(FINISH, [])).toBe(0);
+    expect(await countRows()).toBe(6);
 
-    // Everything future of this source that wasn't seen goes: b (published, with its event) and
-    // the rows earlier tests left behind; 'a' (seen) and 'started' (already started) stay.
-    const { rows: future } = await su.query(
-      `select count(*)::int as n from public.imported_events
-        where source_id = $1 and external_id <> 'a' and starts_at > now()`,
-      [SRC],
-    );
-    expect(await finishRun(SRC, ['a'])).toBe(future[0].n);
-    expect(await row(SRC, 'a')).toBeDefined();
-    expect(await row(SRC, 'started')).toBeDefined();
-    expect(await row(SRC, 'b')).toBeUndefined();
+    // Unseen and still ahead: b (published, with its event) and c (pending) go. 'a' was seen,
+    // 'started' has started, and the tombstones 'rej' (rejected) and 'gone' (event deleted) stay.
+    expect(await finishRun(FINISH, ['a'])).toBe(2);
+    expect(await countRows()).toBe(4);
+    expect(await row(FINISH, 'b')).toBeUndefined();
+    expect(await row(FINISH, 'c')).toBeUndefined();
     expect(await event(bEvent)).toBeUndefined();
+    for (const id of ['a', 'started', 'rej', 'gone']) expect(await row(FINISH, id)).toBeDefined();
+
+    // So a tombstone that drops out of the feed and comes back is still never re-created.
+    expect(await pending('rej')).toBe('skipped');
+    expect(await pending('gone')).toBe('skipped');
+    expect((await row(FINISH, 'rej'))?.status).toBe('rejected');
+    expect((await row(FINISH, 'gone'))?.event_id).toBeNull();
+  });
+
+  it('a published or pending event moved out of the window → skipped, its event and row gone; tombstones stay', async () => {
+    expect(await importEvent({ id: 'moved' })).toBe('created');
+    const eventId = (await row(TRUSTED, 'moved'))?.event_id;
+    expect(await importEvent({ id: 'moved', startsIn: 20 * DAY })).toBe('skipped');
+    expect(await event(eventId)).toBeUndefined();
+    expect(await row(TRUSTED, 'moved')).toBeUndefined();
+
+    expect(await importEvent({ source: UNTRUSTED, id: 'moved-pending', organiser: null })).toBe('pending');
+    expect(
+      await importEvent({ source: UNTRUSTED, id: 'moved-pending', organiser: null, startsIn: -3 * HOUR, endsIn: -HOUR }),
+    ).toBe('skipped');
+    expect(await row(UNTRUSTED, 'moved-pending')).toBeUndefined();
+
+    expect(await importEvent({ id: 'moved-rejected' })).toBe('created');
+    await su.query('select public.reject_imported_event($1, $2)', [TRUSTED, 'moved-rejected']);
+    expect(await importEvent({ id: 'moved-rejected', startsIn: 20 * DAY })).toBe('skipped');
+    expect((await row(TRUSTED, 'moved-rejected'))?.status).toBe('rejected');
+  });
+
+  it('approve_imported_event raises "This event has already ended" for an ended pending row', async () => {
+    expect(await importEvent({ source: UNTRUSTED, id: 'late', organiser: null })).toBe('pending');
+    await su.query(
+      `update public.imported_events set starts_at = now() - interval '3 hours', ends_at = now() - interval '1 minute'
+        where source_id = $1 and external_id = 'late'`,
+      [UNTRUSTED],
+    );
+    await expect(su.query('select public.approve_imported_event($1, $2)', [UNTRUSTED, 'late'])).rejects.toThrow(
+      'This event has already ended',
+    );
+    expect(await row(UNTRUSTED, 'late')).toMatchObject({ status: 'pending', event_id: null });
+  });
+
+  it('two runs importing the same new event at once → one event: created, then unchanged', async () => {
+    const input = { id: 'race', startsIn: 4 * DAY };
+    const results = await Promise.all([importEvent(input, importer), importEvent(input, importer2)]);
+    expect(results.sort()).toEqual(['created', 'unchanged']);
+    const { rows } = await su.query(
+      `select count(*)::int as n from public.events
+        where host_id = $1 and title = 'Saturday long run' and starts_at = $2::timestamptz`,
+      [HOST_ID, new Date(T0 + 4 * DAY).toISOString()],
+    );
+    expect(rows[0].n).toBe(1);
   });
 
   it('geocode_store/lookup round-trip; unresolved older than 7 days → cached false', async () => {

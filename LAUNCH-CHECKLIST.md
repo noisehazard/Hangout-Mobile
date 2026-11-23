@@ -455,9 +455,23 @@ section 4 to that run.
        not has_table_privilege('hangout_importer', 'public.events', 'select,insert,update,delete')
        and not has_table_privilege('hangout_importer', 'public.profiles', 'select,insert,update,delete')
        and not has_table_privilege('hangout_importer', 'public.imported_events', 'select,insert,update,delete')
+       and not has_table_privilege('hangout_importer', 'public.import_sources', 'select,insert,update,delete')
+       and not has_table_privilege('hangout_importer', 'public.geocode_cache', 'select,insert,update,delete')
        and not pg_has_role('hangout_importer', 'authenticated', 'member')
        and has_function_privilege('hangout_importer', 'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)', 'execute')
        and not has_function_privilege('hangout_importer', 'public.approve_imported_event(text,text)', 'execute')
+       and not has_function_privilege('hangout_importer', 'public.reject_imported_event(text,text)', 'execute')
+       and not pg_has_role('hangout_importer', 'anon', 'member')
+       and not exists (
+         select 1
+           from unnest(array['anon', 'authenticated']) r,
+                unnest(array['public.import_sources_list()', 'public.geocode_lookup(text)',
+                             'public.geocode_store(text,float8,float8)',
+                             'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)',
+                             'public.finish_import_run(text,text[])',
+                             'public.approve_imported_event(text,text)',
+                             'public.reject_imported_event(text,text)']) f
+          where has_function_privilege(r, f, 'execute'))
        and not has_function_privilege('authenticated', 'public.import_event(text,text,text,text,text,text,float8,float8,text,timestamptz,timestamptz)', 'execute')
        and not has_function_privilege('anon', 'public.geocode_store(text,float8,float8)', 'execute')
        as migration_0029_ok;
@@ -470,14 +484,16 @@ section 4 to that run.
      -- What's waiting
      select source_id, external_id, starts_at, title, location_name, url
        from public.imported_events where status = 'pending' order by starts_at;
-     -- Publish one (ignores the cap); returns the new hangout's id
+     -- Publish one (ignores the cap; refuses one that has already ended); returns the new hangout's id
      select public.approve_imported_event('afisha', '<external_id>');
      -- Remove one for good: deletes its hangout if any; the importer skips it from now on
      select public.reject_imported_event('afisha', '<external_id>');
      ```
 
      A hangout the importer made that someone deletes (host, moderator, cleanup
-     job) is never re-created. To stop a source: `update public.import_sources set
+     job), or a rejected one, is never re-created, even if it drops out of the
+     feed and comes back. A pending or published one whose source moves it more
+     than 14 days out (or that has ended) is removed with its hangout. To stop a source: `update public.import_sources set
      enabled = false where id = '<id>';`.
 - **Before merging the close-friends work: check it by hand on the Android emulator**
   (`npx expo run:android`, two accounts, A and B). Make them friends, then on A: star

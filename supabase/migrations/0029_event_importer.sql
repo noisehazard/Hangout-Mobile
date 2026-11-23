@@ -229,14 +229,32 @@ begin
     else 'Organised by ' || btrim(p_organiser) || '. Details and tickets: ' || p_url
   end;
 
+  -- Only trusted sources create events. Serialise them before reading the row,
+  -- so two concurrent runs can neither both take cap slot 60 nor both create
+  -- an event for the same new row: the second waits, then reads the row the
+  -- first published and takes the update path.
+  if v_source.trusted then
+    perform pg_advisory_xact_lock(hashtext('public.import_event'));
+  end if;
+
   select * into v_row from public.imported_events i
    where i.source_id = p_source_id and i.external_id = p_external_id
    for update;
 
-  -- Outside the window: skipped, but a known row still counts as seen.
+  -- Outside the window. A live row (pending, or published with its event)
+  -- moved more than 14 days out or has ended: drop its event and the row. A
+  -- tombstone (rejected, or published whose event was deleted) stays, seen.
   if p_starts_at > now() + interval '14 days' or v_ends <= now() then
-    update public.imported_events i set last_seen_at = now()
-     where i.source_id = p_source_id and i.external_id = p_external_id;
+    if v_row.status = 'pending' or (v_row.status = 'published' and v_row.event_id is not null) then
+      if v_row.event_id is not null then
+        delete from public.events e where e.id = v_row.event_id;
+      end if;
+      delete from public.imported_events i
+       where i.source_id = p_source_id and i.external_id = p_external_id;
+    else
+      update public.imported_events i set last_seen_at = now()
+       where i.source_id = p_source_id and i.external_id = p_external_id;
+    end if;
     return 'skipped';
   end if;
 
@@ -288,8 +306,7 @@ begin
     return 'pending';
   end if;
 
-  -- Serialise the cap check so two concurrent runs can't both take slot 60.
-  perform pg_advisory_xact_lock(hashtext('public.import_event cap'));
+  -- The advisory lock taken above makes this count and insert atomic.
   select count(*) into v_live from public.imported_events i
    where i.status = 'published' and i.event_id is not null and i.ends_at > now();
   if v_live >= 60 then
@@ -310,10 +327,12 @@ begin
 end;
 $$;
 
--- After a successful run of a source: everything of that source that still
--- lies ahead but wasn't in the feed this time was cancelled or removed, so
--- its row and hangout go. An empty list means the fetch failed or came back
--- empty: touch nothing.
+-- After a successful run of a source: every live row (pending, or published
+-- with its event) of that source that still lies ahead but wasn't in the feed
+-- this time was cancelled or removed, so the row and its hangout go.
+-- Tombstones (rejected, or published whose event was deleted) always stay, so
+-- a reappearing id is still skipped. An empty list means the fetch failed or
+-- came back empty: touch nothing.
 create or replace function public.finish_import_run(p_source_id text, p_seen text[])
 returns integer
 language plpgsql security definer set search_path = public as $$
@@ -332,6 +351,7 @@ begin
      where i.source_id = p_source_id
        and not (i.external_id = any (p_seen))
        and i.starts_at > now()
+       and (i.status = 'pending' or (i.status = 'published' and i.event_id is not null))
     returning i.event_id
   ), dropped as (
     delete from public.events e where e.id in (select g.event_id from gone g where g.event_id is not null)
@@ -345,7 +365,8 @@ $$;
 -- Moderation, by hand in the SQL editor (owner only)
 -- ---------------------------------------------------------------------------
 
--- Publishes a pending row whatever the cap, and returns the new hangout's id.
+-- Publishes a pending row that hasn't ended, whatever the cap, and returns the
+-- new hangout's id.
 create or replace function public.approve_imported_event(p_source_id text, p_external_id text)
 returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -358,6 +379,9 @@ begin
    for update;
   if not found or v_row.status <> 'pending' then
     raise exception 'No pending imported event %/%', p_source_id, p_external_id;
+  end if;
+  if v_row.ends_at <= now() then
+    raise exception 'This event has already ended';
   end if;
 
   insert into public.events
