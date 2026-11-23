@@ -15,6 +15,7 @@ import { reverseGeocode } from '@/lib/geocode';
 import { bboxAround, DEFAULT_CENTER, type LatLng } from '@/lib/geo';
 
 import { EventCard } from './EventCard';
+import { MoreEvents } from './MoreEvents';
 import type { MapView } from './EventMap';
 import { type Filters, SearchPill } from './SearchPill';
 import { useDiscover } from './useDiscover';
@@ -263,6 +264,8 @@ export function DiscoverView() {
             )}
           </div>
         )}
+
+        <MoreEvents center={place.center} filters={filters} />
       </section>
 
       {showMap && (

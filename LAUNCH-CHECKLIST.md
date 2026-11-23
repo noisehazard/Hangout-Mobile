@@ -506,6 +506,17 @@ section 4 to that run.
      of published imported hangouts that are public and haven't ended. Check:
      `select has_function_privilege('anon', 'public.event_sources(uuid[])', 'execute') and (select count(*) = 0 from public.import_sources where label is null) as migration_0030_ok;`
      A source added later by hand should get a `label`; without one the tag shows its id.
+  2c. Apply `0031_event_listings.sql` **after `0030`** (it stops with
+     `0031 needs 0030 applied first` otherwise). It keeps afisha events whose venue
+     has no coordinates yet as **listings**, shown on the website's Discover page
+     under "More events in Chișinău" (title, time, venue, "From afisha.md", a link
+     to the afisha page). Listings need no approval; hide one for good with
+     `reject_imported_event('afisha', '<id>')`, which now also works on an id that
+     is only a listing. See what is listed:
+     `select external_id, starts_at, title, location_name from public.import_listings order by starts_at;`
+     Check: `select has_function_privilege('anon', 'public.upcoming_listings()', 'execute') and not has_function_privilege('anon', 'public.list_event(text,text,text,text,text,text,timestamptz,timestamptz)', 'execute') as migration_0031_ok;`
+     Re-running `0029` by hand means re-running `0030` and `0031` after it (0031
+     redefines two of 0029's functions).
   3. **Moderating imports** (SQL editor, as the owner; nobody else can run these).
      Untrusted sources (afisha) and anything over the 60-live-hangout cap wait as
      `pending`:

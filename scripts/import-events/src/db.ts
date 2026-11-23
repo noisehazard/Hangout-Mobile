@@ -28,6 +28,18 @@ export interface ImportEventInput {
   endsAt: Date | null;
 }
 
+/** An event kept as a plain listing (shown in the website's list) whether or not it has a point. */
+export interface ListEventInput {
+  sourceId: string;
+  externalId: string;
+  title: string;
+  url: string;
+  theme: string;
+  locationName: string | null;
+  startsAt: Date;
+  endsAt: Date | null;
+}
+
 export type ImportStatus = 'created' | 'updated' | 'unchanged' | 'pending' | 'skipped';
 
 export interface ImporterDb {
@@ -35,6 +47,8 @@ export interface ImporterDb {
   /** The venue's point (nulls when unknown or not filled in yet); with `record`, an unknown venue is added for the owner. */
   venueLookup(key: string, label: string, record: boolean): Promise<VenueHit>;
   importEvent(input: ImportEventInput): Promise<string>;
+  /** Adds or refreshes a listing: 'listed', or 'skipped' (outside the window, or rejected). */
+  listEvent(input: ListEventInput): Promise<string>;
   /** Removes live future rows not in `seen`; a no-op when `feedSize` (ids the feed listed) is 0. */
   finishRun(sourceId: string, seen: string[], feedSize: number): Promise<number>;
 }
@@ -81,6 +95,24 @@ export class PgImporterDb implements ImporterDb {
         e.theme,
         e.lat,
         e.lng,
+        e.locationName,
+        e.startsAt.toISOString(),
+        e.endsAt ? e.endsAt.toISOString() : null,
+      ],
+    );
+    return r.rows[0].status;
+  }
+
+  async listEvent(e: ListEventInput): Promise<string> {
+    const r = await this.client.query<{ status: string }>(
+      `select public.list_event($1::text, $2::text, $3::text, $4::text, $5::text, $6::text,
+         $7::timestamptz, $8::timestamptz) as status`,
+      [
+        e.sourceId,
+        e.externalId,
+        e.title,
+        e.url,
+        e.theme,
         e.locationName,
         e.startsAt.toISOString(),
         e.endsAt ? e.endsAt.toISOString() : null,

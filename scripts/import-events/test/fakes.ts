@@ -1,4 +1,4 @@
-import type { ImportEventInput, ImporterDb, ImportSource, VenueHit } from '../src/db.js';
+import type { ImportEventInput, ImporterDb, ImportSource, ListEventInput, VenueHit } from '../src/db.js';
 import type { Fetcher } from '../src/http.js';
 
 /** A clock that only moves when something sleeps. */
@@ -51,6 +51,7 @@ export function mapFetcher(routes: Record<string, string | Error | null>): Fetch
 
 export class FakeDb implements ImporterDb {
   imports: ImportEventInput[] = [];
+  listings: ListEventInput[] = [];
   finished: { sourceId: string; seen: string[]; feedSize: number }[] = [];
   lookups: { key: string; label: string; record: boolean }[] = [];
   /** The venue list: key -> label and point (null until the owner fills it in). */
@@ -71,6 +72,10 @@ export class FakeDb implements ImporterDb {
   async importEvent(e: ImportEventInput) {
     this.imports.push(e);
     return this.status(e);
+  }
+  async listEvent(e: ListEventInput) {
+    this.listings.push(e);
+    return 'listed';
   }
   async finishRun(sourceId: string, seen: string[], feedSize: number) {
     this.finished.push({ sourceId, seen, feedSize });

@@ -153,3 +153,40 @@ describe('/v1/public/events (local Supabase)', () => {
     }
   });
 });
+
+describe('/v1/public/listings (local Supabase)', () => {
+  it('lists imported events not on the map for a signed-out visitor, with only https links', async () => {
+    const { Pool } = await import('pg');
+    const { LOCAL_SUPERUSER_URL } = await import('./helpers/local-env');
+    const su = new Pool({ connectionString: LOCAL_SUPERUSER_URL, max: 1 });
+    const tag = `listing-test-${Date.now()}`;
+    const starts = new Date(Date.now() + 2 * 86_400_000);
+    const ends = new Date(starts.getTime() + 2 * 3_600_000);
+    try {
+      await su.query(
+        `insert into public.import_listings (source_id, external_id, title, url, theme, location_name, starts_at, ends_at)
+         values ('afisha', $1, 'Organ night', 'https://afisha.md/ro/events/x/1', 'Music', 'Sala cu Orgă', $3, $4),
+                ('afisha', $2, 'Bad link', 'https://user:pw@afisha.md/x', 'Music', null, $3, $4)`,
+        [`${tag}-a`, `${tag}-b`, starts, ends],
+      );
+      const res = await get('/v1/public/listings');
+      expect(res.status).toBe(200);
+      const mine = res.body.listings.filter((l: { id: string }) => l.id.includes(tag));
+      expect(mine).toEqual([
+        {
+          id: `afisha.md:${tag}-a`,
+          source: 'afisha.md',
+          title: 'Organ night',
+          url: 'https://afisha.md/ro/events/x/1',
+          vibe: 'Music',
+          locationName: 'Sala cu Orgă',
+          startsAt: starts.toISOString(),
+          endsAt: ends.toISOString(),
+        },
+      ]);
+    } finally {
+      await su.query('delete from public.import_listings where external_id like $1', [`${tag}-%`]);
+      await su.end();
+    }
+  });
+});

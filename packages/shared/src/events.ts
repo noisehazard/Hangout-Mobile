@@ -100,6 +100,33 @@ export type PublicEventList = z.infer<typeof PublicEventListSchema>;
 export const EventListSchema = eventListSchema(EventCardSchema);
 export type EventList = z.infer<typeof EventListSchema>;
 
+/**
+ * An imported event that isn't on the map yet (its venue has no coordinates): shown as a plain
+ * list item linking to the source's own page. No host, no joining, nothing about people.
+ */
+export const ListingSchema = z.object({
+  id: z.string().min(1),
+  source: z.string().min(1).max(60),
+  title: z.string().min(1),
+  url: z.string().url().startsWith('https://'),
+  vibe: z.string().nullable(),
+  locationName: z.string().nullable(),
+  startsAt: iso(),
+  endsAt: iso(),
+});
+export type Listing = z.infer<typeof ListingSchema>;
+
+/** One malformed item is dropped instead of failing the whole list. */
+export const ListingListSchema = z.object({
+  listings: z.array(z.unknown()).transform((items) =>
+    items.flatMap((i) => {
+      const r = ListingSchema.safeParse(i);
+      return r.success ? [r.data] : [];
+    }),
+  ),
+});
+export type ListingList = z.infer<typeof ListingListSchema>;
+
 // The mobile create form enforces no length limits of its own, so these are the brief's.
 export const EventInputSchema = z
   .object({

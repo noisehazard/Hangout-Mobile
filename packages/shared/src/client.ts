@@ -14,6 +14,8 @@ import {
   PublicEventDetailSchema,
   type PublicEventList,
   PublicEventListSchema,
+  type ListingList,
+  ListingListSchema,
 } from './events';
 import {
   type Friend,
@@ -51,6 +53,8 @@ export type ApiClient = {
   report(input: ReportInput): Promise<void>;
   blocked(): Promise<{ blocked: BlockedUser[] }>;
   browsePublic(q: BrowseQuery): Promise<PublicEventList>;
+  /** Imported events not on the map yet (signed in or not). */
+  listings(): Promise<ListingList>;
   getPublicEvent(id: string, k?: string): Promise<PublicEventDetail>;
   browse(q: BrowseQuery): Promise<EventList>;
   getEvent(id: string, k?: string): Promise<EventDetail>;
@@ -184,6 +188,9 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
         auth: false,
       });
       return parse(res, PublicEventListSchema);
+    },
+    async listings() {
+      return parse(await request('GET', '/public/listings', { auth: false }), ListingListSchema);
     },
     async getPublicEvent(id, k) {
       const res = await request('GET', `/public/events/${encodeURIComponent(id)}${keyQs(k)}`, {

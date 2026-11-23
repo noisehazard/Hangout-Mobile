@@ -123,6 +123,7 @@ afterAll(async () => {
     [SOURCES],
   );
   await su.query('delete from public.imported_events where source_id = any($1::text[])', [SOURCES]);
+  await su.query('delete from public.import_listings where source_id = any($1::text[])', [SOURCES]);
   await su.query('delete from public.import_sources where id = any($1::text[])', [SOURCES]);
   await importer.end();
   await importer2.end();
@@ -476,9 +477,85 @@ describe('event importer (local Supabase)', () => {
     expect(rows).toEqual([{ source_label: TRUSTED }]);
   });
 
+  it('listings (0031): list_event adds and refreshes; upcoming_listings shows it as anon until it is published or rejected; out of window → skipped and removed', async () => {
+    const LIST_SQL =
+      'select public.list_event($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::timestamptz) as r';
+    const at = (ms: number) => new Date(T0 + ms).toISOString();
+    const list = async (id: string, title: string, startsIn = 3 * DAY) =>
+      (await importer.query<{ r: string }>(LIST_SQL, [
+        UNTRUSTED, id, title, `https://afisha.md/ro/events/x/${id}`, 'Music', 'Club Test', at(startsIn), null,
+      ])).rows[0].r;
+    const visible = async () => {
+      const client = await su.connect();
+      try {
+        await client.query('begin');
+        await client.query('set local role anon');
+        const { rows } = await client.query<{ external_id: string; title: string; ends_at: Date; source_label: string }>(
+          'select * from public.upcoming_listings() where external_id like $1',
+          [`l-${run}-%`],
+        );
+        return rows;
+      } finally {
+        await client.query('rollback');
+        client.release();
+      }
+    };
+    const a = `l-${run}-a`;
+    const b = `l-${run}-b`;
+    expect(await list(a, 'Concert')).toBe('listed');
+    expect(await list(a, 'Concert, new title')).toBe('listed');
+    expect(await list(b, 'Play')).toBe('listed');
+    const rows = await visible();
+    expect(rows.map((r) => [r.external_id, r.title])).toEqual([[a, 'Concert, new title'], [b, 'Play']]);
+    expect(rows[0].source_label).toBe(UNTRUSTED); // test sources have no label
+    expect(new Date(rows[0].ends_at).getTime() - new Date(T0 + 3 * DAY).getTime()).toBe(2 * HOUR);
+
+    // Its map version waiting for approval: still listed. Published: off the list.
+    expect(await importEvent({ source: UNTRUSTED, id: a, organiser: null, theme: 'Music', startsIn: 3 * DAY })).toBe('pending');
+    expect((await visible()).map((r) => r.external_id)).toEqual([a, b]);
+    await su.query('select public.approve_imported_event($1, $2)', [UNTRUSTED, a]);
+    expect((await visible()).map((r) => r.external_id)).toEqual([b]);
+
+    // Rejecting a key that is only a listing hides it and leaves a tombstone; listing it again is skipped.
+    await su.query('select public.reject_imported_event($1, $2)', [UNTRUSTED, b]);
+    expect(await visible()).toEqual([]);
+    expect((await row(UNTRUSTED, b))?.status).toBe('rejected');
+    expect(await list(b, 'Play')).toBe('skipped');
+
+    // Moved out of the window → skipped and its listing removed.
+    const c = `l-${run}-c`;
+    expect(await list(c, 'Later')).toBe('listed');
+    expect(await list(c, 'Later', 20 * DAY)).toBe('skipped');
+    const { rows: left } = await su.query('select 1 from public.import_listings where external_id = $1', [c]);
+    expect(left).toEqual([]);
+
+    // Bad input raises like import_event.
+    await expect(
+      importer.query(LIST_SQL, [UNTRUSTED, 'bad', 'x', 'http://afisha.md/x', 'Music', null, at(DAY), null]),
+    ).rejects.toThrow('Invalid imported event');
+  });
+
+  it('finish_import_run (0031) also removes listings the feed no longer has, and leaves them alone for an empty feed', async () => {
+    const LIST_SQL =
+      'select public.list_event($1, $2, $3, $4, $5, $6, $7::timestamptz, $8::timestamptz) as r';
+    const start = new Date(T0 + 2 * DAY).toISOString();
+    for (const id of ['keep', 'drop']) {
+      await importer.query(LIST_SQL, [FINISH, id, id, `https://afisha.md/${id}`, 'Chill', null, start, null]);
+    }
+    const ids = async () =>
+      (await su.query<{ external_id: string }>(
+        'select external_id from public.import_listings where source_id = $1 order by 1',
+        [FINISH],
+      )).rows.map((r) => r.external_id);
+    await finishRun(FINISH, [], 0);
+    expect(await ids()).toEqual(['drop', 'keep']);
+    await finishRun(FINISH, ['keep'], 1);
+    expect(await ids()).toEqual(['keep']);
+  });
+
   it('importer role cannot select/insert/update/delete events, profiles, imported_events, import_sources; cannot call approve_imported_event or reject_imported_event', async () => {
     const denied = /permission denied/;
-    for (const table of ['events', 'profiles', 'imported_events', 'import_sources', 'import_venues']) {
+    for (const table of ['events', 'profiles', 'imported_events', 'import_sources', 'import_venues', 'import_listings']) {
       await expect(importer.query(`select 1 from public.${table} limit 1`)).rejects.toThrow(denied);
       await expect(importer.query(`delete from public.${table}`)).rejects.toThrow(denied);
     }
@@ -515,7 +592,8 @@ describe('event importer (local Supabase)', () => {
                            'public.set_venue(text,double precision,double precision)',
                            'public.import_event(text,text,text,text,text,text,double precision,double precision,text,timestamptz,timestamptz)',
                            'public.finish_import_run(text,text[],integer)',
-                           'public.approve_imported_event(text,text)', 'public.reject_imported_event(text,text)']) f`,
+                           'public.approve_imported_event(text,text)', 'public.reject_imported_event(text,text)',
+                           'public.list_event(text,text,text,text,text,text,timestamptz,timestamptz)']) f`,
     );
     expect(rows.filter((r) => r.ok)).toEqual([]);
   });

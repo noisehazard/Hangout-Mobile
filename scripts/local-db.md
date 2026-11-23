@@ -34,6 +34,7 @@ rolls everything back instead of leaving the migration half applied. Keep
 `0029_event_importer.sql` goes after `0028` (it refuses to run without it)
 and is applied the same way, with `0029_event_importer.sql` as the file.
 `0030_event_sources.sql` (the "From afisha.md" tags) goes after `0029`, the same way.
+`0031_event_listings.sql` (the "More events in Chișinău" list) goes after `0030`, the same way.
 
 Re-running any older migration by hand means re-running `0026`, `0027` and
 then `0028` right after it, in that order (older files redefine RPCs and grants

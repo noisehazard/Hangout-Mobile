@@ -1,5 +1,15 @@
-import { afishaCategory, afishaId, parseAfishaEvent, parseSitemap } from './afisha.js';
-import type { ImportEventInput, ImporterDb, ImportSource } from './db.js';
+import {
+  afishaCategory,
+  afishaId,
+  inChisinauLocality,
+  isOnline,
+  namesOtherTown,
+  parseAfishaEvent,
+  parseSitemap,
+  stripTrailingDate,
+  venueName,
+} from './afisha.js';
+import type { ImportEventInput, ImporterDb, ImportSource, ListEventInput } from './db.js';
 import type { LatLng } from './geo.js';
 import { withinChisinau } from './geo.js';
 import type { Fetcher } from './http.js';
@@ -22,6 +32,8 @@ export interface SourceSummary {
   removed: number;
   /** Events in the window skipped because their venue has no coordinates yet. */
   unplaced: number;
+  /** Events kept as listings for the website's list (afisha), placed or not. */
+  listed: number;
   failed: boolean;
 }
 
@@ -39,6 +51,7 @@ export interface RunDeps {
 }
 
 type Candidate = Omit<ImportEventInput, 'sourceId'>;
+type Listing = Omit<ListEventInput, 'sourceId'>;
 
 /** A source end that isn't after the start counts as missing (the DB then uses start + 2 h). */
 function validEnd(start: Date, end: Date | null): Date | null {
@@ -52,7 +65,7 @@ function inWindow(now: Date, start: Date, end: Date | null): boolean {
 }
 
 function emptySummary(): SourceSummary {
-  return { seen: 0, created: 0, updated: 0, unchanged: 0, pending: 0, skipped: 0, removed: 0, unplaced: 0, failed: false };
+  return { seen: 0, created: 0, updated: 0, unchanged: 0, pending: 0, skipped: 0, removed: 0, unplaced: 0, listed: 0, failed: false };
 }
 
 interface Collected {
@@ -63,6 +76,8 @@ interface Collected {
   /** Event pages fetched (afisha); 0 for a single-file feed. */
   pagesFetched: number;
   candidates: Candidate[];
+  /** Everything in the window to show in the list, whether or not it could be placed. */
+  listings: Listing[];
   /** Venues (label by key) that kept an event off the map because they have no coordinates. */
   unplaced: Map<string, { label: string | null; events: number }>;
 }
@@ -115,6 +130,7 @@ async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collect
     feedSize: seen.size,
     pagesFetched: 0,
     candidates,
+    listings: [],
     unplaced: new Map(),
   };
 }
@@ -131,6 +147,7 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
   const candidates: Candidate[] = [];
   const byShow = new Set<string>();
   const unplaced = new Map<string, { label: string | null; events: number }>();
+  const listings: Listing[] = [];
   let tried = 0;
   let pagesFetched = 0;
   for (const [id, pageUrl] of pages) {
@@ -155,6 +172,32 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       ruledOut.add(id);
       continue;
     }
+    // RO and RU listings of one show share a start and a venue.
+    const showKey = `${ev.start.toISOString()}|${normaliseKey(ev.venue ?? ev.street ?? '')}`;
+    if (byShow.has(showKey)) {
+      deps.log(`[${source.id}] ${id}: same show as an earlier listing, not imported again`);
+      continue;
+    }
+    byShow.add(showKey);
+    const url = ev.url?.startsWith('https://') ? ev.url : pageUrl;
+    const title = cleanTitle(stripTrailingDate(ev.name));
+    const theme = vibeFor({ kind: 'afisha', default_theme: source.default_theme }, afishaCategory(pageUrl));
+    // Another town or online: neither listed nor placed, and out of seen so an earlier copy goes.
+    const otherTown = inChisinauLocality(ev.locality) ? namesOtherTown(ev.name, ev.venue, ev.street) : ev.locality;
+    if (otherTown || isOnline(ev.venue, ev.street)) {
+      deps.log(`[${source.id}] ${id}: ${otherTown ? `in ${otherTown}` : 'online'}, not listed`);
+      ruledOut.add(id);
+      continue;
+    }
+    listings.push({
+      externalId: id,
+      title,
+      url,
+      theme,
+      locationName: venueName(ev.venue),
+      startsAt: ev.start,
+      endsAt: end,
+    });
     const point = await deps.venues.locate(ev.venue, ev.street);
     if (!point) {
       const v = venueKey(ev.venue, ev.street);
@@ -164,20 +207,12 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       unplaced.set(k, entry);
       continue;
     }
-    // RO and RU listings of one show share a start and a venue.
-    const showKey = `${ev.start.toISOString()}|${normaliseKey(ev.venue ?? ev.street ?? '')}`;
-    if (byShow.has(showKey)) {
-      deps.log(`[${source.id}] ${id}: same show as an earlier listing, not imported again`);
-      continue;
-    }
-    byShow.add(showKey);
-    const url = ev.url?.startsWith('https://') ? ev.url : pageUrl;
     candidates.push({
       externalId: id,
-      title: cleanTitle(ev.name),
+      title,
       organiser: ev.organiser,
       url,
-      theme: vibeFor({ kind: 'afisha', default_theme: source.default_theme }, afishaCategory(pageUrl)),
+      theme,
       lat: point.lat,
       lng: point.lng,
       locationName: ev.venue,
@@ -190,6 +225,7 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
     feedSize: pages.size,
     pagesFetched,
     candidates,
+    listings,
     unplaced,
   };
 }
@@ -241,7 +277,19 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
     }
   }
 
-  if (collected.pagesFetched > 0 && (collected.candidates.length === 0 || (!deps.dryRun && accepted === 0))) {
+  for (const l of collected.listings) {
+    if (deps.dryRun) {
+      deps.log(`would list: ${l.startsAt.toISOString()} ${l.title} @ ${l.locationName ?? '?'}`);
+      continue;
+    }
+    try {
+      if ((await deps.db.listEvent({ sourceId: source.id, ...l })) === 'listed') s.listed++;
+    } catch (err) {
+      deps.log(`[${source.id}] ${l.externalId} listing rejected by the database: ${(err as Error).message}`);
+    }
+  }
+
+  if (collected.pagesFetched > 0 && collected.listings.length === 0 && (collected.candidates.length === 0 || (!deps.dryRun && accepted === 0))) {
     deps.log(
       `[${source.id}] warning: fetched ${collected.pagesFetched} event pages but ` +
         (collected.candidates.length === 0 ? 'placed none' : 'the database took none'),

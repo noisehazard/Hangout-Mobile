@@ -1,3 +1,4 @@
+import { normaliseKey } from './text.js';
 import { zonedToUtc } from './tz.js';
 
 export interface AfishaEvent {
@@ -6,6 +7,8 @@ export interface AfishaEvent {
   end: Date | null;
   venue: string | null;
   street: string | null;
+  /** addressLocality, when the page gives one (often missing). */
+  locality: string | null;
   organiser: string | null;
   url: string | null;
   cancelled: boolean;
@@ -105,8 +108,49 @@ export function parseAfishaEvent(html: string): AfishaEvent | null {
     end: parseDate(ev.endDate),
     venue: str(loc?.name),
     street: str(loc?.address?.streetAddress),
+    locality: str(loc?.address?.addressLocality),
     organiser: orgName && orgName.toLowerCase() !== 'afisha.md' ? orgName : null,
     url: canonical ? (/href="([^"]+)"/i.exec(canonical)?.[1] ?? null) : null,
     cancelled: /EventCancelled|EventPostponed/.test(str(ev.eventStatus) ?? ''),
   };
+}
+
+/**
+ * True unless the page names a town other than Chișinău. Listings have no point to check the
+ * 25 km limit with, so this is the only area check they get; a missing locality counts as
+ * Chișinău (afisha.md is a Chișinău listing site and most pages leave it out).
+ */
+export function inChisinauLocality(locality: string | null): boolean {
+  if (!locality) return true;
+  const k = normaliseKey(locality);
+  return /chisinau|kishinev|кишин[её]в/.test(k);
+}
+
+/**
+ * A town named in the text as "or. Comrat" / "mun. Bălți" (Romanian for town / municipality)
+ * that isn't Chișinău. afisha often leaves addressLocality out, so this is the second check.
+ */
+export function namesOtherTown(...texts: (string | null)[]): string | null {
+  for (const t of texts) {
+    if (!t) continue;
+    for (const m of t.matchAll(/(?:^|[\s,(])(?:or|mun|orasul|municipiul)\.?\s+([\p{L}-]{3,})/giu)) {
+      if (!/chisinau|кишин/.test(normaliseKey(m[1]))) return m[1];
+    }
+  }
+  return null;
+}
+
+/** "Hamlet 26.11.2026" → "Hamlet": afisha repeats the date in some titles. */
+export function stripTrailingDate(title: string): string {
+  const t = title.replace(/\s+\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\s*$/, '').trim();
+  return t || title;
+}
+
+/** "Offline" / "Online" are afisha's placeholders, not venue names. */
+export function venueName(venue: string | null): string | null {
+  return venue && !/^(offline|online)$/i.test(venue.trim()) ? venue : null;
+}
+
+export function isOnline(venue: string | null, street: string | null): boolean {
+  return [venue, street].some((v) => v != null && /^online$/i.test(v.trim()));
 }

@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { afishaCategory, afishaId, chisinauLocalToUtc, parseAfishaEvent, parseSitemap } from '../src/afisha.js';
+import {
+  afishaCategory,
+  afishaId,
+  chisinauLocalToUtc,
+  inChisinauLocality,
+  isOnline,
+  namesOtherTown,
+  parseAfishaEvent,
+  parseSitemap,
+  stripTrailingDate,
+  venueName,
+} from '../src/afisha.js';
 import { CHISINAU, distanceKm, withinChisinau } from '../src/geo.js';
 import { parseIcs } from '../src/ics.js';
 import { isAllowed } from '../src/robots.js';
@@ -65,6 +76,30 @@ describe('afisha', () => {
     expect(e.organiser).toBeNull();
     expect(e.url).toBe('https://afisha.md/ro/events/afisha-recomanda/100197/spirit-of-smokie');
     expect(e.cancelled).toBe(false);
+    expect(e.locality).toBeNull();
+  });
+  it('inChisinauLocality: missing or any spelling of Chișinău → true; another town → false', () => {
+    for (const l of [null, 'Chișinău', 'Chisinau', 'mun. Chişinău', 'Кишинёв', 'Кишинев', 'Kishinev']) {
+      expect(inChisinauLocality(l)).toBe(true);
+    }
+    for (const l of ['Bălți', 'Orhei', 'Ialoveni', 'Тирасполь']) expect(inChisinauLocality(l)).toBe(false);
+  });
+  it('namesOtherTown: "or. Comrat" in a title → Comrat; Chișinău or no town → null', () => {
+    expect(namesOtherTown('Circus WOW. Program nou „Fermă fără reguli” or. Comrat', 'Сomrat', null)).toBe('Comrat');
+    expect(namesOtherTown(null, 'Casa de Cultură', 'mun. Bălți, str. Independenței 1')).toBe('Bălți');
+    expect(namesOtherTown('Concert', 'Sala cu Orgă', 'mun. Chișinău, bd. Ștefan cel Mare 81')).toBeNull();
+    expect(namesOtherTown('Hamlet', 'Teatrul Satiricus', 'str. Mihai Eminescu 55')).toBeNull();
+    expect(namesOtherTown('Moralitate', null, null)).toBeNull();
+  });
+  it('stripTrailingDate, venueName, isOnline', () => {
+    expect(stripTrailingDate('Cui i-e frică de Virginia Woolf 26.11.2026')).toBe('Cui i-e frică de Virginia Woolf');
+    expect(stripTrailingDate('Parfumierul 03.12.26')).toBe('Parfumierul');
+    expect(stripTrailingDate('5 DECEMBRIE — BOXING NIGHT')).toBe('5 DECEMBRIE — BOXING NIGHT');
+    expect(stripTrailingDate('12.12.2026')).toBe('12.12.2026');
+    expect(venueName('Offline')).toBeNull();
+    expect(venueName('Club Skal')).toBe('Club Skal');
+    expect(isOnline('Online', null)).toBe(true);
+    expect(isOnline('Club', 'Offline')).toBe(false);
   });
   it('returns null without an Event and flags cancelled', () => {
     expect(parseAfishaEvent('<html></html>')).toBeNull();

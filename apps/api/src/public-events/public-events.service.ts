@@ -1,6 +1,12 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { type PublicEventCard, type PublicEventDetail, type PublicEventList } from '@hangout/shared';
+import {
+  type Listing,
+  type ListingList,
+  type PublicEventCard,
+  type PublicEventDetail,
+  type PublicEventList,
+} from '@hangout/shared';
 import { parseAreaQuery } from '../common/area-query';
 import { withSources } from '../common/event-sources';
 import type { Claims } from '../auth/jwt-verifier';
@@ -26,6 +32,42 @@ type Row = {
 };
 
 const iso = (v: Date | string) => new Date(v).toISOString();
+
+type ListingRow = {
+  source_label: string;
+  external_id: string;
+  title: string;
+  url: string;
+  theme: string | null;
+  location_name: string | null;
+  starts_at: Date | string;
+  ends_at: Date | string;
+};
+
+/** A plain https link with no credentials, or nothing (the listing is then left out). */
+function listingUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function toListing(r: ListingRow): Listing | null {
+  const url = listingUrl(r.url);
+  if (!url) return null;
+  return {
+    id: `${r.source_label}:${r.external_id}`,
+    source: r.source_label,
+    title: r.title,
+    url,
+    vibe: r.theme,
+    locationName: r.location_name,
+    startsAt: iso(r.starts_at),
+    endsAt: iso(r.ends_at),
+  };
+}
 
 /** A photo URL that isn't this project's event-photos URL comes out as null. */
 function toCard(r: Row, urls: StorageUrls): PublicEventCard {
@@ -80,5 +122,13 @@ export class PublicEventsService {
     if (!found) throw new NotFoundException('This hangout is private or no longer exists');
     const { row, card } = found;
     return { ...card, description: row.description ?? '', visibility: row.visibility ?? 'public' };
+  }
+
+  async listings(claims: Claims): Promise<ListingList> {
+    const rows = await this.db.asCaller(claims, async (tx) => {
+      const r = await tx.execute(sql`select * from public.upcoming_listings()`);
+      return r.rows as ListingRow[];
+    });
+    return { listings: rows.map(toListing).filter((l): l is Listing => l !== null) };
   }
 }
