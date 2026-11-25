@@ -25,7 +25,8 @@ function zoomForDelta(latitudeDelta: number): number {
   return Math.min(Math.max(z, 3), 18);
 }
 
-function buildHtml(region: Region): string {
+/** The WebView page. Exported for tests only. */
+export function buildHtml(region: Region): string {
   const zoom = zoomForDelta(region.latitudeDelta);
   return `<!DOCTYPE html>
 <html>
@@ -113,9 +114,19 @@ function buildHtml(region: Region): string {
       return sameDay ? time : start.toLocaleDateString([], { weekday: 'short' }) + ' ' + time;
     }
 
-    window.setEvents = function (events) {
+    // Labels depend on the clock ("in 12m", then live), so the markers are
+    // redrawn whenever a label would change, not only when new events arrive.
+    var lastEvents = [];
+    var lastLabels = '';
+
+    function isLive(ev) { return Date.parse(ev.startTime) <= Date.now(); }
+    function labelOf(ev) { return isLive(ev) ? 'live' : startLabel(ev.startTime); }
+    function labelsOf(events) { return events.map(labelOf).join('|'); }
+
+    function render() {
+      lastLabels = labelsOf(lastEvents);
       cluster.clearLayers();
-      events.forEach(function (ev) {
+      lastEvents.forEach(function (ev) {
         if (ev.approximate) {
           L.circle([ev.latitude, ev.longitude], {
             radius: 350, color: '#FF385C', weight: 1,
@@ -123,7 +134,7 @@ function buildHtml(region: Region): string {
           }).addTo(cluster);
         }
         var emoji = ev.openToStrangers ? '👋' : '🎉';
-        var live = Date.parse(ev.startTime) <= Date.now();
+        var live = isLive(ev);
         var when = live ? '' : '<span class="when">' + startLabel(ev.startTime) + '</span>';
         var icon = L.divIcon({
           html: '<div class="cloud ' + (live ? 'live' : 'upcoming') + '">' +
@@ -134,7 +145,16 @@ function buildHtml(region: Region): string {
         marker.on('click', function () { post({ type: 'select', id: ev.id }); });
         cluster.addLayer(marker);
       });
+    }
+
+    window.setEvents = function (events) {
+      lastEvents = events;
+      render();
     };
+
+    setInterval(function () {
+      if (labelsOf(lastEvents) !== lastLabels) render();
+    }, 30000);
 
     window.projectPoints = function (events) {
       var pts = events.map(function (ev) {

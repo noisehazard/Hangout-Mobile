@@ -672,10 +672,9 @@ section 4 to that run.
    invocations. **Not yet proven:** the claim semantics under real contention —
    that needs actual queued rows and registered device tokens, so it rides along
    with the device test.
-2. **`LeafletMap` has the frozen-clock bug.** `src/components/LeafletMap.tsx`
-   computes live/`startLabel` inside injected WebView JS that only re-runs when
-   markers are pushed, so labels go stale. The React side was fixed with
-   `useNow()`; the WebView side was not.
+2. ~~**`LeafletMap` has the frozen-clock bug.**~~ Fixed: the WebView page now
+   checks every 30 s and redraws the markers when a label ("in 12m", live)
+   would change (`LeafletMap.test.ts` runs the page script with a fake clock).
 3. **`nearby_events` has no `LIMIT`** and the vibe filter is client-side. Fine at
    soft-launch scale, not beyond it.
 4. **The merged Android manifest declares permissions the app never uses.**
