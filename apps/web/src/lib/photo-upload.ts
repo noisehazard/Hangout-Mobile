@@ -1,5 +1,6 @@
 // Event photos go straight to Supabase Storage with the user's session, like the app (apps/mobile/src/lib/storage.ts):
-// bucket `event-photos`, a root path `<ms>-<8 chars>.jpg`. The API then only accepts that bucket's public URL.
+// bucket `event-photos`, path `<user id>/<ms>-<8 chars>.jpg`. Storage only accepts uploads into your own folder
+// (migration 0035). The API then only accepts that bucket's public URL.
 import { getBrowserSupabase } from './supabase/browser';
 
 const BUCKET = 'event-photos';
@@ -11,8 +12,8 @@ function random8(): string {
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
 
-export function photoObjectPath(): string {
-  return `${Date.now()}-${random8()}.jpg`;
+export function photoObjectPath(userId: string): string {
+  return `${userId}/${Date.now()}-${random8()}.jpg`;
 }
 
 /** The size that fits inside `maxEdge` on the long side, keeping the aspect ratio; never larger than the original. */
@@ -51,8 +52,12 @@ export async function resizeToJpeg(file: File, maxEdge = 1600, quality = 0.8): P
 
 /** Uploads a JPEG and returns its public URL. */
 export async function uploadEventPhoto(blob: Blob): Promise<string> {
-  const storage = getBrowserSupabase().storage.from(BUCKET);
-  const path = photoObjectPath();
+  const supabase = getBrowserSupabase();
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new Error('Sign in to add a photo');
+  const storage = supabase.storage.from(BUCKET);
+  const path = photoObjectPath(userId);
   const { error } = await storage.upload(path, blob, { contentType: 'image/jpeg', upsert: false });
   if (error) throw error;
   return storage.getPublicUrl(path).data.publicUrl;

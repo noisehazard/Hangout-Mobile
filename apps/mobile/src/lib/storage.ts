@@ -3,13 +3,17 @@ import { decode } from 'base64-arraybuffer';
 
 const BUCKET = 'event-photos';
 
-export function photoObjectPath(id?: string): string {
+// Event photos live under the uploader's folder: Storage refuses anything else (migration 0035).
+export function photoObjectPath(userId: string, id?: string): string {
   const name = id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  return `${name}.jpg`;
+  return `${userId}/${name}.jpg`;
 }
 
 export async function uploadEventPhoto(base64: string): Promise<string> {
-  const path = photoObjectPath();
+  const { data } = await supabase.auth.getSession();
+  const userId = data.session?.user.id;
+  if (!userId) throw new Error('Sign in to add a photo');
+  const path = photoObjectPath(userId);
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(path, decode(base64), { contentType: 'image/jpeg', upsert: false });

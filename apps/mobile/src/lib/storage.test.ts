@@ -1,10 +1,10 @@
 import { avatarObjectPath, photoObjectPath, withCacheBuster } from './storage';
 describe('photoObjectPath', () => {
-  it('builds a .jpg path from the given id', () => {
-    expect(photoObjectPath('abc')).toBe('abc.jpg');
+  it("builds a .jpg path in the user's folder from the given id", () => {
+    expect(photoObjectPath('user-123', 'abc')).toBe('user-123/abc.jpg');
   });
-  it('generates a non-empty path when no id given', () => {
-    expect(photoObjectPath().endsWith('.jpg')).toBe(true);
+  it("generates a name in the user's folder when no id given", () => {
+    expect(photoObjectPath('user-123')).toMatch(/^user-123\/\d+-[a-z0-9]+\.jpg$/);
   });
 });
 

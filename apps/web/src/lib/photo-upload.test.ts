@@ -1,39 +1,51 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { upload, getPublicUrl, from } = vi.hoisted(() => {
+const { upload, getPublicUrl, from, getSession } = vi.hoisted(() => {
   const upload = vi.fn();
   const getPublicUrl = vi.fn();
-  return { upload, getPublicUrl, from: vi.fn(() => ({ upload, getPublicUrl })) };
+  return { upload, getPublicUrl, from: vi.fn(() => ({ upload, getPublicUrl })), getSession: vi.fn() };
 });
-vi.mock('@/lib/supabase/browser', () => ({ getBrowserSupabase: () => ({ storage: { from } }) }));
+vi.mock('@/lib/supabase/browser', () => ({ getBrowserSupabase: () => ({ storage: { from }, auth: { getSession } }) }));
+
+const UID = '11111111-2222-3333-4444-555555555555';
 
 import { fitWithin, photoObjectPath, uploadEventPhoto } from './photo-upload';
 
 const PUBLIC = 'http://127.0.0.1:54321/storage/v1/object/public/event-photos/';
+const OWN_PATH = new RegExp(`^${UID}/\\d+-[a-z0-9]{8}\\.jpg$`);
 
 describe('photoObjectPath', () => {
-  it('is a bucket-root name like the app: <ms>-<8 chars>.jpg', () => {
-    for (let i = 0; i < 50; i++) expect(photoObjectPath()).toMatch(/^\d+-[a-z0-9]{8}\.jpg$/);
+  it('is <user id>/<ms>-<8 chars>.jpg, like the app', () => {
+    for (let i = 0; i < 50; i++) expect(photoObjectPath(UID)).toMatch(OWN_PATH);
   });
 });
 
 describe('uploadEventPhoto', () => {
   beforeEach(() => {
+    upload.mockReset();
+    getPublicUrl.mockReset();
     upload.mockResolvedValue({ data: { path: 'x' }, error: null });
+    getSession.mockResolvedValue({ data: { session: { user: { id: UID } } } });
     getPublicUrl.mockImplementation((path: string) => ({ data: { publicUrl: PUBLIC + path } }));
   });
 
-  it('uploads a new JPEG to event-photos at the bucket root and returns its public URL', async () => {
+  it("uploads a new JPEG into the user's own event-photos folder and returns its public URL", async () => {
     const blob = new Blob(['jpeg'], { type: 'image/jpeg' });
     const url = await uploadEventPhoto(blob);
 
     expect(from).toHaveBeenCalledWith('event-photos');
     expect(upload).toHaveBeenCalledTimes(1);
     const [path, body, options] = upload.mock.calls[0];
-    expect(path).toMatch(/^\d+-[a-z0-9]{8}\.jpg$/);
+    expect(path).toMatch(OWN_PATH);
     expect(body).toBe(blob);
     expect(options).toEqual({ contentType: 'image/jpeg', upsert: false });
     expect(url).toBe(PUBLIC + path);
+  });
+
+  it('refuses without a session and uploads nothing', async () => {
+    getSession.mockResolvedValue({ data: { session: null } });
+    await expect(uploadEventPhoto(new Blob(['x']))).rejects.toThrow('Sign in to add a photo');
+    expect(upload).not.toHaveBeenCalled();
   });
 
   it('throws the storage error instead of returning a URL for a file that is not there', async () => {

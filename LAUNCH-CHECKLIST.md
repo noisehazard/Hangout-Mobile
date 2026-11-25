@@ -310,20 +310,16 @@ the client. Fixed in code and committed; **none of it is live until migration
 
 #### Still open — needs the dashboard, not the repo
 
-- [ ] **`event-photos` has no policies in any migration.** `uploadEventPhoto`
-      (the app's, and since the web create form, `apps/web/src/lib/photo-upload.ts`)
-      writes to it, but only the `avatars` bucket is created and policed in
-      `0012`. That bucket was made by hand and its rules are unreviewed — open
-      the dashboard and check who can write and delete. Note the object path is
-      `<timestamp>-<random>.jpg` at the bucket root with no per-user folder, so
-      an owner-scoped policy is not even expressible until the path scheme
-      changes to `<uid>/...` the way avatars does.
-- [ ] **Neither bucket has a size or MIME limit.** The client sends
-      `image/jpeg`, but the client is not the only thing that can call the
-      storage API. Any verified account can upload a file of any type and any
-      size. Set `file_size_limit` and `allowed_mime_types` on both buckets —
-      this is storage cost and, more to the point, arbitrary content hosted
-      under the name of a physical person.
+- [x] **`event-photos` rules and both buckets' limits — fixed in `0035`.** The
+      bucket and its policies came from `0003` (public read, and any signed-in
+      session, anonymous guests included, could upload anything anywhere in it).
+      Since `0035`: uploads only into `event-photos/<your user id>/...`, only by
+      a verified, non-banned account; no overwrite or delete through the API;
+      both `event-photos` and `avatars` take JPEGs only, at most 5 MB. Old
+      root-level photos still load. **Phone builds from before this change
+      can't upload event photos** (they write to the bucket root): ship the new
+      build. On live, also look in the dashboard for any hand-made policy on
+      `event-photos` that `0035` doesn't know about, and delete it.
 - [ ] **`profiles` is readable in full by every signed-in user**
       (`using (true)`), which includes `is_admin`, `banned` and `verified`.
       Nothing secret, but it hands an attacker the admin list. Narrow it to the
@@ -537,6 +533,12 @@ section 4 to that run.
      `friend_activity` and the "post if joined" chat policy, so **re-running any
      older migration means re-running everything after it, ending with 0034.**
      Check: the `migration_0034_ok` query at the bottom of the file must return `true`.
+  2g. Apply `0035_photo_storage_rules.sql` **after `0034`** (`0035 needs 0034
+     applied first` otherwise). Event photos go only into the uploader's own
+     folder, by verified non-banned accounts; both buckets take JPEGs up to 5 MB
+     (see §4 "Still open"). Ship the website and phone builds that upload to
+     `<user id>/...` at the same time.
+     Check: the `migration_0035_ok` query at the bottom of the file must return `true`.
   3. **Moderating imports.** Easiest: sign in on the website with your admin
      account and open `/admin` (also linked from `/you`): approve or reject each
      waiting event there. Or in the SQL editor, as the owner:
