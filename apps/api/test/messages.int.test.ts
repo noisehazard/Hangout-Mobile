@@ -72,6 +72,26 @@ describe('hangout chat', () => {
     expect(res.status).toBe(403);
   });
 
+  it('an attendee the host blocked cannot post or read', async () => {
+    const { host, eventId } = await setup();
+    const u = await createUser({ verified: true });
+    await join(u, eventId);
+    expect((await call('post', `/v1/events/${eventId}/messages`, u.token).send({ body: 'before' })).status).toBe(201);
+    await block(host, u);
+    const res = await call('post', `/v1/events/${eventId}/messages`, u.token).send({ body: 'after' });
+    expect(res.status).toBe(403);
+    const list = await call('get', `/v1/events/${eventId}/messages`, u.token);
+    expect(list.status === 404 || (list.status === 200 && list.body.messages.length === 0)).toBe(true);
+  });
+
+  it("nobody can post in a banned host's hangout", async () => {
+    const { host, eventId } = await setup();
+    const u = await createUser({ verified: true });
+    await join(u, eventId);
+    await setBanned(host, true);
+    expect((await call('post', `/v1/events/${eventId}/messages`, u.token).send({ body: 'hi' })).status).toBe(403);
+  });
+
   it('hides messages by an author the reader is blocked with', async () => {
     const { eventId } = await setup();
     const a = await createUser({ verified: true });

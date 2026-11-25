@@ -18,6 +18,7 @@ import {
   enableLink,
   join,
   joinByLink,
+  setBanned,
 } from './helpers/seed';
 
 async function makeApp(e: Env): Promise<NestExpressApplication> {
@@ -233,6 +234,32 @@ describe('link joiners', () => {
 });
 
 describe('GET /v1/me/events', () => {
+  it("hides a banned host's hangouts from signed-in readers, but not from the host", async () => {
+    const host = await createUser({ verified: true });
+    const guest = await createUser({ verified: true });
+    const ev = await createEvent(host, { visibility: 'public', precision: 'exact', ...at });
+    await join(guest, ev.id);
+    expect(ids((await get('/v1/me/events', guest.token)).body)).toContain(ev.id);
+    await setBanned(host, true);
+    expect(ids((await get('/v1/events' + qs(box()), guest.token)).body)).not.toContain(ev.id);
+    expect((await get(`/v1/events/${ev.id}`, guest.token)).status).toBe(404);
+    expect(ids((await get('/v1/me/events', guest.token)).body)).not.toContain(ev.id);
+    expect(ids((await get('/v1/me/events', host.token)).body)).toContain(ev.id);
+    expect((await get(`/v1/events/${ev.id}`, host.token)).status).toBe(200);
+  });
+
+  it('a viewer the host blocked cannot join a public hangout by its id', async () => {
+    const host = await createUser({ verified: true });
+    const viewer = await createUser({ verified: true });
+    const ev = await createEvent(host, { visibility: 'public', precision: 'exact', ...at });
+    await block(host, viewer);
+    const res = await request(app.getHttpServer())
+      .post(`/v1/events/${ev.id}/join`)
+      .set('Authorization', `Bearer ${viewer.token}`);
+    expect(res.status).not.toBe(204);
+    expect(ids((await get('/v1/me/events', viewer.token)).body)).not.toContain(ev.id);
+  });
+
   it('lists the events the caller hosts or joined', async () => {
     const host = await createUser({ verified: true });
     const guest = await createUser({ verified: true });

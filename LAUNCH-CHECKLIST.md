@@ -527,6 +527,16 @@ section 4 to that run.
      `admin_reject_imported(...)`: the same approve/reject, for signed-in admins,
      behind the website's `/admin` page.
      Check: `select has_function_privilege('authenticated', 'public.admin_approve_imported(text,text)', 'execute') and not has_function_privilege('anon', 'public.admin_approve_imported(text,text)', 'execute') as migration_0033_ok;`
+  2f. Apply `0034_block_and_ban_access.sql` **after `0033`** (`0034 needs 0033
+     applied first` otherwise). Blocks and bans now cut access everywhere: a
+     person the host blocked can no longer post in the chat or join a public
+     hangout by id, and signed-in readers (Discover, the hangout page, my
+     hangouts, share links, friend activity, chat, attendee lists) stop showing
+     hangouts whose host is banned. The host still sees their own. It redefines
+     `can_access_event_row`, `can_access_event`, `get_event_by_link`, `my_events`,
+     `friend_activity` and the "post if joined" chat policy, so **re-running any
+     older migration means re-running everything after it, ending with 0034.**
+     Check: the `migration_0034_ok` query at the bottom of the file must return `true`.
   3. **Moderating imports.** Easiest: sign in on the website with your admin
      account and open `/admin` (also linked from `/you`): approve or reject each
      waiting event there. Or in the SQL editor, as the owner:
