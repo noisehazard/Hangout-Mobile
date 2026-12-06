@@ -25,7 +25,7 @@ export const LEGAL: { privacy: LegalSection[]; terms: LegalSection[] } = {
     {
       heading: 'Sharing',
       paragraphs: [
-        'Data is stored with our backend provider, Supabase. Other users see what you choose to share: your handle, events, messages in events you join, and — depending on your per-event setting — an exact or approximate event location.',
+        'Data is stored with our backend provider, Supabase, in its data centre in Ireland (EU). The website is served by Vercel, and our API runs on Render in Frankfurt, Germany (EU); both handle your requests, including your IP address, only to deliver the service. Other users see what you choose to share: your handle, events, messages in events you join, and — depending on your per-event setting — an exact or approximate event location.',
       ],
     },
     {

@@ -8,7 +8,7 @@
 export const SUPPORT_EMAIL = 'dax0068@gmail.com';
 
 /** Date the legal copy was last revised, shown in the privacy policy. */
-export const LEGAL_LAST_UPDATED = '27 September 2026';
+export const LEGAL_LAST_UPDATED = '6 December 2026';
 
 /**
  * Who operates the service, and the governing law for the terms.

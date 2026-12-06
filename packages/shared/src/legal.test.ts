@@ -10,6 +10,14 @@ describe('legal copy', () => {
     expect(intro).toContain('dax0068@gmail.com');
   });
 
+  it('names every provider that handles requests: Supabase, Vercel and Render', () => {
+    const sharing = LEGAL.privacy.find((s) => s.heading === 'Sharing')!.paragraphs.join(' ');
+    expect(sharing).toContain('Supabase');
+    expect(sharing).toContain('Vercel');
+    expect(sharing).toContain('Render');
+    expect(sharing).toContain('IP address');
+  });
+
   it('has the same section headings as the app', () => {
     expect(LEGAL.privacy.map((s) => s.heading).filter(Boolean)).toEqual([
       'What we collect',
