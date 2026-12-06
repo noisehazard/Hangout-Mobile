@@ -1,4 +1,4 @@
-import type { BlockedUser, PublicProfile, Relationship } from '@hangout/shared';
+import type { BlockedUser, PublicProfile, Relationship, UserHangout } from '@hangout/shared';
 import type { StorageUrls } from '../common/storage-url';
 
 export type ProfileRow = {
@@ -10,11 +10,31 @@ export type ProfileRow = {
   mutual_friends: number;
   relationship: string;
   request_id: string | null;
+  bio: string | null;
 };
+export type UserHangoutRow = {
+  id: string;
+  title: string;
+  theme: string | null;
+  starts_at: Date | string;
+  ends_at: Date | string;
+  attendee_count: number | string;
+};
+
+export function toUserHangout(r: UserHangoutRow): UserHangout {
+  return {
+    id: r.id,
+    title: r.title,
+    vibe: r.theme,
+    startsAt: new Date(r.starts_at).toISOString(),
+    endsAt: new Date(r.ends_at).toISOString(),
+    goingCount: Number(r.attendee_count),
+  };
+}
 export type BlockedRow = { profile_id: string; handle: string | null; avatar_url: string | null };
 
 /** Someone the caller blocked shows as a handle and nothing else. */
-export function toPublicProfile(r: ProfileRow, urls: StorageUrls): PublicProfile {
+export function toPublicProfile(r: ProfileRow, urls: StorageUrls, hangouts: UserHangout[]): PublicProfile {
   const relationship = r.relationship as Relationship;
   if (relationship === 'i_blocked') {
     return {
@@ -26,6 +46,8 @@ export function toPublicProfile(r: ProfileRow, urls: StorageUrls): PublicProfile
       mutualFriends: 0,
       relationship,
       requestId: null,
+      bio: null,
+      hangouts: [],
     };
   }
   return {
@@ -37,6 +59,8 @@ export function toPublicProfile(r: ProfileRow, urls: StorageUrls): PublicProfile
     mutualFriends: r.mutual_friends,
     relationship,
     requestId: r.request_id,
+    bio: r.bio ?? null,
+    hangouts,
   };
 }
 

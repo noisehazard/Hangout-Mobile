@@ -9,6 +9,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { SignInRequired } from '@/components/SignInRequired';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
+import { whenRange } from '@/lib/event-time';
 
 const NOT_AVAILABLE = "This profile isn't available.";
 const REPORT_THANKS = 'Thanks — our team will take a look.';
@@ -330,6 +331,48 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
           {error}
         </p>
       )}
+
+      {!blocked && (
+        <>
+          <section className="profile-section" aria-labelledby="profile-about">
+            <h2 id="profile-about" className="profile-section-title">
+              About
+            </h2>
+            {profile.bio ? (
+              <p className="profile-bio">{profile.bio}</p>
+            ) : rel === 'self' ? (
+              <p className="muted">
+                Add a bio on your <Link href="/you">You page</Link> so people know who they&apos;re meeting.
+              </p>
+            ) : (
+              <p className="muted">{name} hasn&apos;t written a bio yet.</p>
+            )}
+          </section>
+
+          <section className="profile-section" aria-labelledby="profile-hosting">
+            <h2 id="profile-hosting" className="profile-section-title">
+              Hosting
+            </h2>
+            {profile.hangouts.length === 0 ? (
+              <p className="muted">No upcoming hangouts.</p>
+            ) : (
+              <ul className="profile-hangouts">
+                {profile.hangouts.map((h) => (
+                  <li key={h.id}>
+                    <Link href={`/e/${h.id}`} className="profile-hangout">
+                      <span className="profile-hangout-title">{h.title}</span>
+                      <span className="muted profile-hangout-meta">
+                        {whenRange(h.startsAt, h.endsAt)} · {h.goingCount} going
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+
       <div className="profile-toast" role="status" aria-live="polite">
         {toast}
       </div>

@@ -15,6 +15,7 @@ type ProfileRow = {
   verified: boolean;
   is_admin: boolean;
   avatar_url: string | null;
+  bio: string | null;
 };
 
 @Injectable()
@@ -32,7 +33,7 @@ export class MeService {
   async getMe(claims: Claims): Promise<Me> {
     const row = await this.db.asCaller(claims, async (tx) => {
       const r = await tx.execute(
-        sql`select id, handle, verified, is_admin, avatar_url from public.profiles where id = auth.uid()`,
+        sql`select id, handle, verified, is_admin, avatar_url, bio from public.profiles where id = auth.uid()`,
       );
       return r.rows[0] as ProfileRow | undefined;
     });
@@ -44,10 +45,11 @@ export class MeService {
       isAdmin: row.is_admin,
       avatarUrl: this.urls.avatar(row.avatar_url),
       isAnonymous: claims.isAnonymous,
+      bio: row.bio,
     };
   }
 
-  /** Changes the handle and/or avatar in one transaction, then returns the refreshed `Me`. */
+  /** Changes the handle, avatar and/or bio in one transaction, then returns the refreshed `Me`. */
   async updateMe(claims: Claims, body: unknown): Promise<Me> {
     // Check the raw avatar value first: the schema only knows "string or null".
     const rawAvatar = (body as { avatarUrl?: unknown } | null)?.avatarUrl;
@@ -58,12 +60,14 @@ export class MeService {
     }
     const r = UpdateMeInputSchema.safeParse(body);
     if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Invalid request body');
-    const { handle, avatarUrl } = r.data;
+    const { handle, avatarUrl, bio } = r.data;
     await this.db.asCaller(claims, async (tx) => {
       if (handle !== undefined) await tx.execute(sql`select public.set_handle(p_handle => ${handle})`);
       if (avatarUrl !== undefined) {
         await tx.execute(sql`update public.profiles set avatar_url = ${avatarUrl} where id = auth.uid()`);
       }
+      // A trigger trims it and stores a blank bio as null.
+      if (bio !== undefined) await tx.execute(sql`update public.profiles set bio = ${bio} where id = auth.uid()`);
     });
     return this.getMe(claims);
   }

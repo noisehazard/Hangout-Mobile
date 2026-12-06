@@ -302,7 +302,7 @@ describe('profile client methods', () => {
       requestId: null,
     };
     const { client, fetchMock } = make('abc', json(body));
-    expect(await client.getProfile(ID)).toEqual(body);
+    expect(await client.getProfile(ID)).toEqual({ ...body, bio: null, hangouts: [] });
     expect(call(fetchMock)).toMatchObject({ method: 'GET', url: `https://api.test/users/${ID}` });
   });
 
@@ -313,7 +313,7 @@ describe('profile client methods', () => {
   });
 
   it('updateMe PATCHes /me and returns the refreshed Me', async () => {
-    const me = { id: ID, handle: 'new', verified: false, isAdmin: false, avatarUrl: null, isAnonymous: false };
+    const me = { id: ID, handle: 'new', verified: false, isAdmin: false, avatarUrl: null, isAnonymous: false, bio: 'Hi' };
     const { client, fetchMock } = make('abc', json(me));
     expect(await client.updateMe({ handle: 'new' })).toEqual(me);
     expect(call(fetchMock)).toEqual({

@@ -2,7 +2,7 @@
 
 import './you.css';
 
-import { atHandle, type BlockedUser, type EventList, SUPPORT_EMAIL } from '@hangout/shared';
+import { atHandle, BIO_MAX, type BlockedUser, type EventList, SUPPORT_EMAIL } from '@hangout/shared';
 import Link from 'next/link';
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -40,6 +40,9 @@ function YouPage() {
   const [handle, setHandle] = useState(me?.handle ?? '');
   const [handleError, setHandleError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [bio, setBio] = useState(me?.bio ?? '');
+  const [bioError, setBioError] = useState<string | null>(null);
+  const [savingBio, setSavingBio] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [events, setEvents] = useState<EventList['events'] | null>(null);
@@ -63,6 +66,7 @@ function YouPage() {
     if (me && !filled.current) {
       filled.current = true;
       setHandle(me.handle ?? '');
+      setBio(me.bio ?? '');
     }
   }, [me]);
 
@@ -80,6 +84,24 @@ function YouPage() {
       live = false;
     };
   }, []);
+
+  const cleanBio = bio.trim();
+  const saveBio = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingBio) return;
+    setSavingBio(true);
+    setBioError(null);
+    try {
+      const updated = await api.updateMe({ bio: cleanBio || null });
+      if (current.current === userId) setMe(updated);
+      setBio(updated.bio ?? '');
+      showToast('Saved');
+    } catch (err) {
+      setBioError(errorMessage(err, "Couldn't save your bio. Try again."));
+    } finally {
+      setSavingBio(false);
+    }
+  };
 
   const cleanHandle = handle.trim().replace(/^@+/, '').trim();
   const saveHandle = async (e: FormEvent) => {
@@ -215,6 +237,34 @@ function YouPage() {
         {handleError && (
           <p className="you-error" role="alert">
             {handleError}
+          </p>
+        )}
+
+        <form className="you-bio" onSubmit={(e) => void saveBio(e)}>
+          <label className="field-label" htmlFor="you-bio">
+            Bio
+          </label>
+          <textarea
+            id="you-bio"
+            className="field"
+            rows={3}
+            maxLength={BIO_MAX}
+            placeholder="A line or two about you: what you like to do, what you're up for."
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+          />
+          <div className="you-bio-row">
+            <span className="muted you-bio-count" aria-live="polite">
+              {bio.length}/{BIO_MAX}
+            </span>
+            <button type="submit" className="btn btn-small" disabled={savingBio || cleanBio === (me?.bio ?? '')}>
+              Save bio
+            </button>
+          </div>
+        </form>
+        {bioError && (
+          <p className="you-error" role="alert">
+            {bioError}
           </p>
         )}
       </section>

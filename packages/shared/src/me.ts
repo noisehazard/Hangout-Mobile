@@ -9,5 +9,6 @@ export const MeSchema = z.object({
   isAdmin: z.boolean(),
   avatarUrl: ImageUrlSchema,
   isAnonymous: z.boolean(),
+  bio: z.string().nullable().default(null),
 });
 export type Me = z.infer<typeof MeSchema>;

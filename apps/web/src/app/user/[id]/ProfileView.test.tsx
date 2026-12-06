@@ -34,6 +34,8 @@ const profile = (over: Partial<PublicProfile> = {}): PublicProfile => ({
   mutualFriends: 2,
   relationship: 'none',
   requestId: null,
+  bio: null,
+  hangouts: [],
   ...over,
 });
 
@@ -46,6 +48,52 @@ beforeEach(() => {
 });
 
 describe('ProfileView', () => {
+  it('shows the bio, or says there is none yet', async () => {
+    api.getProfile.mockResolvedValue(profile({ bio: 'Board games and long walks.' }));
+    const { unmount } = render(<ProfileView id={ID} />);
+    expect(await screen.findByText('Board games and long walks.')).toBeInTheDocument();
+    unmount();
+
+    api.getProfile.mockResolvedValue(profile({ bio: null }));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByText("@ana hasn't written a bio yet.")).toBeInTheDocument();
+  });
+
+  it('lists the hangouts they host, each linking to its page, or says there are none', async () => {
+    const HID = '55555555-5555-4555-8555-555555555555';
+    api.getProfile.mockResolvedValue(
+      profile({
+        hangouts: [
+          { id: HID, title: 'Chess in the park', vibe: 'games', startsAt: '2099-12-07T15:00:00.000Z', endsAt: '2099-12-07T17:00:00.000Z', goingCount: 3 },
+        ],
+      }),
+    );
+    const { unmount } = render(<ProfileView id={ID} />);
+    expect(await screen.findByRole('heading', { name: 'Hosting' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Chess in the park/ })).toHaveAttribute('href', `/e/${HID}`);
+    expect(screen.getByText(/3 going/)).toBeInTheDocument();
+    unmount();
+
+    api.getProfile.mockResolvedValue(profile({ hangouts: [] }));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByText('No upcoming hangouts.')).toBeInTheDocument();
+  });
+
+  it('your own empty profile points you to the You page to add a bio', async () => {
+    api.getProfile.mockResolvedValue(profile({ relationship: 'self', bio: null }));
+    render(<ProfileView id={ID} />);
+    expect(await screen.findByText(/Add a bio on your/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'You page' })).toHaveAttribute('href', '/you');
+  });
+
+  it('a blocked profile shows no bio or hangouts section', async () => {
+    api.getProfile.mockResolvedValue(profile({ relationship: 'i_blocked', bio: null, hangouts: [] }));
+    render(<ProfileView id={ID} />);
+    await screen.findByRole('button', { name: 'Unblock' });
+    expect(screen.queryByText(/bio yet/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Hosting' })).not.toBeInTheDocument();
+  });
+
   it('signed out shows sign-in required and does not load', () => {
     sessionState = { session: null, me: null, loading: false, signOut: vi.fn() };
     render(<ProfileView id={ID} />);

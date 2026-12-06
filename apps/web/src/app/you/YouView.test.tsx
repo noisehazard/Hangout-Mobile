@@ -34,6 +34,7 @@ const me = {
   isAdmin: false,
   avatarUrl: null,
   isAnonymous: false,
+  bio: 'Old bio',
 };
 
 beforeEach(() => {
@@ -74,6 +75,32 @@ describe('YouView', () => {
     expect(api.updateMe).toHaveBeenCalledWith({ handle: 'newdax' });
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(setMe).toHaveBeenCalledWith({ ...me, handle: 'newdax' });
+  });
+
+  it('saves the bio, shows a character count, and allows 160 characters', async () => {
+    api.updateMe.mockResolvedValue({ ...me, bio: 'Board games and long walks.' });
+    const user = userEvent.setup();
+    render(<YouView />);
+    const bio = screen.getByLabelText('Bio');
+    expect(bio).toHaveValue('Old bio');
+    expect(bio).toHaveAttribute('maxLength', '160');
+    expect(screen.getByRole('button', { name: 'Save bio' })).toBeDisabled();
+    await user.clear(bio);
+    await user.type(bio, 'Board games and long walks.');
+    expect(screen.getByText('27/160')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save bio' }));
+    expect(api.updateMe).toHaveBeenCalledWith({ bio: 'Board games and long walks.' });
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(setMe).toHaveBeenCalledWith({ ...me, bio: 'Board games and long walks.' });
+  });
+
+  it('an emptied bio is saved as null', async () => {
+    api.updateMe.mockResolvedValue({ ...me, bio: null });
+    const user = userEvent.setup();
+    render(<YouView />);
+    await user.clear(screen.getByLabelText('Bio'));
+    await user.click(screen.getByRole('button', { name: 'Save bio' }));
+    expect(api.updateMe).toHaveBeenCalledWith({ bio: null });
   });
 
   it('handle field allows 20 characters and Save is off until the handle changes', async () => {

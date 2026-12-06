@@ -25,6 +25,7 @@ export type Profile = {
   isAnonymous: boolean;
   verified: boolean;
   isAdmin: boolean;
+  bio: string | null;
 };
 
 type AuthValue = {
@@ -36,6 +37,8 @@ type AuthValue = {
   linkGoogle: () => Promise<void>;
   updateHandle: (handle: string) => Promise<void>;
   updateAvatar: (url: string | null) => Promise<void>;
+  /** Blank text clears the bio. */
+  updateBio: (bio: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -50,7 +53,7 @@ async function loadProfile(session: Session | null, setProfile: (p: Profile | nu
   }
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, handle, avatar_url, is_anonymous, verified, is_admin')
+    .select('id, handle, avatar_url, is_anonymous, verified, is_admin, bio')
     .eq('id', session.user.id)
     .single();
   if (error) {
@@ -65,6 +68,7 @@ async function loadProfile(session: Session | null, setProfile: (p: Profile | nu
       isAnonymous: data.is_anonymous,
       verified: data.verified,
       isAdmin: data.is_admin,
+      bio: data.bio ?? null,
     });
   }
 }
@@ -160,6 +164,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', session.user.id);
       if (error) throw error;
       setProfile((p) => (p ? { ...p, avatarUrl: url } : p));
+    },
+    updateBio: async (bio) => {
+      if (!session) return;
+      const clean = bio.trim() === '' ? null : bio.trim();
+      const { error } = await supabase.from('profiles').update({ bio: clean }).eq('id', session.user.id);
+      if (error) throw error;
+      setProfile((p) => (p ? { ...p, bio: clean } : p));
     },
     signOut: async () => {
       await supabase.auth.signOut();

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/Avatar';
@@ -10,6 +10,7 @@ import { getPublicProfile } from '@/data/profile';
 import { PublicProfile } from '@/data/profileMappers';
 import { blockUser, submitReport, unblockUser } from '@/data/safety';
 import { userMessage } from '@/lib/errors';
+import { startLabel } from '@/lib/eventTime';
 import { toast } from '@/lib/toast';
 import { Colors, Spacing } from '@/theme';
 
@@ -175,7 +176,7 @@ export default function UserProfileScreen() {
       ) : !profile ? (
         <Text style={styles.unavailable}>This profile isn&apos;t available.</Text>
       ) : (
-        <View style={styles.body}>
+        <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + Spacing.xl }]}>
           <Avatar uri={profile.avatarUrl} handle={profile.handle} size={96} />
           <View style={styles.nameRow}>
             <Text style={styles.handle}>@{profile.handle}</Text>
@@ -189,7 +190,46 @@ export default function UserProfileScreen() {
           )}
 
           <View style={styles.actions}>{renderPrimary()}</View>
-        </View>
+
+          {profile.relationship !== 'i_blocked' && (
+            <>
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>About</Text>
+                {profile.bio ? (
+                  <Text style={styles.bio}>{profile.bio}</Text>
+                ) : (
+                  <Text style={styles.muted}>
+                    {profile.relationship === 'self'
+                      ? "Add a bio in the You tab so people know who they're meeting."
+                      : `@${profile.handle} hasn't written a bio yet.`}
+                  </Text>
+                )}
+              </View>
+
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Hosting</Text>
+                {profile.hangouts.length === 0 ? (
+                  <Text style={styles.muted}>No upcoming hangouts.</Text>
+                ) : (
+                  profile.hangouts.map((h) => (
+                    <Pressable
+                      key={h.id}
+                      style={({ pressed }) => [styles.hangout, pressed && styles.primaryDim]}
+                      onPress={() => router.push({ pathname: '/event/[id]', params: { id: h.id } })}
+                    >
+                      <Text style={styles.hangoutTitle} numberOfLines={1}>
+                        {h.title}
+                      </Text>
+                      <Text style={styles.muted}>
+                        {startLabel(h.startsAt)} · {h.goingCount} going
+                      </Text>
+                    </Pressable>
+                  ))
+                )}
+              </View>
+            </>
+          )}
+        </ScrollView>
       )}
     </View>
   );
@@ -225,7 +265,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.bg, paddingHorizontal: Spacing.lg },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  body: { alignItems: 'center', marginTop: Spacing.lg },
+  body: { alignItems: 'center', paddingTop: Spacing.lg },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: Spacing.md },
   handle: { fontSize: 22, fontWeight: '800', color: Colors.text },
   meta: { fontSize: 14, color: Colors.textMuted, marginTop: 4 },
@@ -244,4 +284,17 @@ const styles = StyleSheet.create({
   primaryText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
   primaryTextMuted: { color: Colors.text },
   unavailable: { fontSize: 15, color: Colors.textMuted, textAlign: 'center', marginTop: Spacing.xl },
+  section: { alignSelf: 'stretch', marginTop: Spacing.xl, gap: Spacing.sm },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: Colors.text },
+  bio: { fontSize: 15, lineHeight: 21, color: Colors.text },
+  muted: { fontSize: 14, color: Colors.textMuted },
+  hangout: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 2,
+  },
+  hangoutTitle: { fontSize: 15, fontWeight: '600', color: Colors.text },
 });

@@ -99,3 +99,8 @@
     bottom: 32px;
   }
 }
+
+.you-bio { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-md); }
+.you-bio .field { resize: vertical; min-height: 72px; font: inherit; }
+.you-bio-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.you-bio-count { font-size: 0.8125rem; }

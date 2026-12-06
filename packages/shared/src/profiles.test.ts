@@ -40,7 +40,39 @@ describe('profile contracts', () => {
       mutualFriends: 2,
       relationship: 'none',
       requestId: null,
+      bio: null,
+      hangouts: [],
     });
+  });
+
+  it('PublicProfileSchema carries a bio and the hangouts they host', () => {
+    const p = PublicProfileSchema.parse({
+      id: ID,
+      handle: 'ana',
+      avatarUrl: null,
+      verified: true,
+      memberSince: null,
+      mutualFriends: 0,
+      relationship: 'none',
+      requestId: null,
+      bio: 'Board games and long walks.',
+      hangouts: [
+        { id: ID, title: 'Chess in the park', vibe: 'games', startsAt: '2026-12-07T15:00:00.000Z', endsAt: '2026-12-07T17:00:00.000Z', goingCount: 3 },
+      ],
+    });
+    expect(p.bio).toBe('Board games and long walks.');
+    expect(p.hangouts).toEqual([
+      { id: ID, title: 'Chess in the park', vibe: 'games', startsAt: '2026-12-07T15:00:00.000Z', endsAt: '2026-12-07T17:00:00.000Z', goingCount: 3 },
+    ]);
+  });
+
+  it('UpdateMeInputSchema takes a bio of up to 160 characters, or null to clear it', () => {
+    expect(UpdateMeInputSchema.safeParse({ bio: 'Hi there' }).success).toBe(true);
+    expect(UpdateMeInputSchema.safeParse({ bio: null }).success).toBe(true);
+    expect(UpdateMeInputSchema.safeParse({ bio: 'x'.repeat(160) }).success).toBe(true);
+    const long = UpdateMeInputSchema.safeParse({ bio: 'x'.repeat(161) });
+    expect(long.success).toBe(false);
+    expect(long.error?.issues[0]?.message).toBe('Bios are at most 160 characters');
   });
 
   it('BlockedUserSchema is a person', () => {

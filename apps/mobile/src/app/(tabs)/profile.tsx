@@ -26,6 +26,9 @@ import { userMessage } from '@/lib/errors';
 import { toast } from '@/lib/toast';
 import { Colors, Spacing } from '@/theme';
 
+/** Matches the profiles_bio_length check in migration 0036. */
+const BIO_MAX = 160;
+
 type Row = { icon: keyof typeof Ionicons.glyphMap; label: string };
 
 // Every row here must lead somewhere. "Location & privacy" was removed rather
@@ -55,7 +58,12 @@ export default function ProfileScreen() {
     refreshProfile,
     deleteAccount,
     updateAvatar,
+    updateBio,
   } = useAuth();
+  const [bioEdit, setBioEdit] = useState<string | null>(null);
+  const bioInput = bioEdit ?? profile?.bio ?? '';
+  const [savingBio, setSavingBio] = useState(false);
+  const [bioSaved, setBioSaved] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [stage, setStage] = useState<'idle' | 'code' | 'busy'>('idle');
@@ -112,6 +120,21 @@ export default function ProfileScreen() {
       await Linking.openURL(url);
     } catch (e) {
       toast.error(userMessage(e, `Email us at ${SUPPORT_EMAIL}`, 'openSupportEmail'));
+    }
+  }
+
+  async function saveBio() {
+    setSavingBio(true);
+    setBioSaved(false);
+    try {
+      await updateBio(bioInput);
+      setBioEdit(null);
+      setBioSaved(true);
+      setTimeout(() => setBioSaved(false), 2000);
+    } catch (e) {
+      toast.error(userMessage(e, "Couldn't save your bio.", 'updateBio'));
+    } finally {
+      setSavingBio(false);
     }
   }
 
@@ -241,6 +264,7 @@ export default function ProfileScreen() {
   const trimmedHandle = handleInput.trim();
   const handleUnchanged = trimmedHandle === (profile?.handle ?? '');
   const saveHandleDisabled = savingHandle || trimmedHandle.length === 0 || handleUnchanged;
+  const saveBioDisabled = savingBio || bioInput.trim() === (profile?.bio ?? '');
 
   return (
     <ScrollView
@@ -359,6 +383,36 @@ export default function ProfileScreen() {
               <ActivityIndicator color={Colors.accent} />
             ) : (
               <Text style={styles.signInText}>{handleSaved ? 'Saved ✓' : 'Save'}</Text>
+            )}
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.handleSection}>
+        <Text style={styles.sectionLabel}>Bio</Text>
+        <View style={styles.form}>
+          <TextInput
+            style={[styles.input, styles.bioInput]}
+            value={bioInput}
+            onChangeText={setBioEdit}
+            placeholder="A line or two about you: what you like to do, what you're up for."
+            placeholderTextColor={Colors.textMuted}
+            multiline
+            maxLength={BIO_MAX}
+            textAlignVertical="top"
+          />
+          <Text style={styles.bioCount}>
+            {bioInput.length}/{BIO_MAX}
+          </Text>
+          <Pressable
+            style={({ pressed }) => [styles.formButton, (pressed || saveBioDisabled) && styles.pressed]}
+            onPress={saveBio}
+            disabled={saveBioDisabled}
+          >
+            {savingBio ? (
+              <ActivityIndicator color={Colors.accent} />
+            ) : (
+              <Text style={styles.signInText}>{bioSaved ? 'Saved ✓' : 'Save bio'}</Text>
             )}
           </Pressable>
         </View>
@@ -533,6 +587,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.bg,
   },
   sectionLabel: { fontSize: 13, fontWeight: '700', color: Colors.textMuted },
+  bioInput: { minHeight: 88 },
+  bioCount: { alignSelf: 'flex-end', fontSize: 12, color: Colors.textMuted },
   currentHandle: { fontSize: 18, fontWeight: '800', color: Colors.text, marginTop: 2 },
   settings: {
     marginTop: Spacing.lg,

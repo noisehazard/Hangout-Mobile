@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { LOCAL_SUPABASE_URL, localEnvJwks } from './helpers/local-env';
-import { befriend, block, closeSeed, createUser, deleteSeededUsers, setAvatar } from './helpers/seed';
+import { befriend, block, closeSeed, createEvent, createUser, deleteSeededUsers, setAvatar } from './helpers/seed';
 
 const env = localEnvJwks();
 let app: NestExpressApplication;
@@ -219,5 +219,54 @@ describe('users, reports and me (profiles)', () => {
       expect([u, res.status, res.body.error?.message]).toEqual([u, 400, "That isn't a valid avatar"]);
     }
     expect((await call('get', '/v1/me', a.token)).body.avatarUrl).toBeNull();
+  });
+
+  it('a bio is set through PATCH /v1/me, trimmed, shown on the profile, and cleared with null', async () => {
+    const ana = await createUser({ verified: true });
+    const viewer = await createUser({ verified: true });
+
+    const set = await call('patch', '/v1/me', ana.token).send({ bio: '  Board games and long walks.  ' });
+    expect([set.status, set.body.bio]).toEqual([200, 'Board games and long walks.']);
+    expect((await call('get', `/v1/users/${ana.id}`, viewer.token)).body.bio).toBe('Board games and long walks.');
+
+    const long = await call('patch', '/v1/me', ana.token).send({ bio: 'x'.repeat(161) });
+    expect([long.status, long.body.error?.message]).toEqual([400, 'Bios are at most 160 characters']);
+
+    const blank = await call('patch', '/v1/me', ana.token).send({ bio: '   ' });
+    expect([blank.status, blank.body.bio]).toEqual([200, null]);
+    await call('patch', '/v1/me', ana.token).send({ bio: 'Back again' });
+    const cleared = await call('patch', '/v1/me', ana.token).send({ bio: null });
+    expect([cleared.status, cleared.body.bio]).toEqual([200, null]);
+  });
+
+  it('someone you blocked shows no bio and no hangouts', async () => {
+    const ana = await createUser({ verified: true });
+    const viewer = await createUser({ verified: true });
+    await call('patch', '/v1/me', ana.token).send({ bio: 'Hello' });
+    await createEvent(ana, { visibility: 'public', precision: 'exact', lat: 47.02, lng: 28.83 });
+    await block(viewer, ana);
+    const res = await call('get', `/v1/users/${ana.id}`, viewer.token);
+    expect([res.status, res.body.relationship, res.body.bio, res.body.hangouts]).toEqual([200, 'i_blocked', null, []]);
+  });
+
+  it("lists the hangouts someone hosts that you may see: upcoming ones, friends-only only for friends", async () => {
+    const host = await createUser({ verified: true });
+    const friend = await createUser({ verified: true });
+    const stranger = await createUser({ verified: true });
+    await befriend(host, friend);
+
+    const soon = new Date(Date.now() + 3600_000);
+    const later = new Date(Date.now() + 2 * 3600_000);
+    const pub = await createEvent(host, { visibility: 'public', precision: 'exact', lat: 47.02, lng: 28.83, theme: 'games', startsAt: later, endsAt: new Date(later.getTime() + 3600_000) });
+    const friendsOnly = await createEvent(host, { visibility: 'friends', precision: 'exact', lat: 47.02, lng: 28.83, startsAt: soon, endsAt: new Date(soon.getTime() + 3600_000) });
+
+    const asStranger = await call('get', `/v1/users/${host.id}`, stranger.token);
+    expect(asStranger.status).toBe(200);
+    expect(asStranger.body.hangouts.map((h: { id: string }) => h.id)).toEqual([pub.id]);
+    expect(asStranger.body.hangouts[0]).toMatchObject({ vibe: 'games', goingCount: expect.any(Number) });
+    expect(asStranger.body.hangouts[0]).not.toHaveProperty('latitude');
+
+    const asFriend = await call('get', `/v1/users/${host.id}`, friend.token);
+    expect(asFriend.body.hangouts.map((h: { id: string }) => h.id)).toEqual([friendsOnly.id, pub.id]);
   });
 });
