@@ -24,10 +24,12 @@ services:
         value: https://iziiwwdixpfrmemmifog.supabase.co
       - key: CORS_ORIGINS
         value: https://hangout-web-kappa.vercel.app
-      # Render's proxy adds one hop. Check after any change: GET /health/ip must
-      # show your real public IP, also when you send a fake X-Forwarded-For.
+      # Visitor -> Cloudflare -> Render's load balancer -> app: 3 hops (verified
+      # 2026-12-06; 1 gave a 10.x Render address, 2 a Cloudflare address). Check after
+      # any change: GET /health/ip must show your real public IP, also when you send
+      # a fake X-Forwarded-For.
       - key: TRUST_PROXY_HOPS
-        value: '1'
+        value: '3'
       - key: PUBLIC_RATE_LIMIT
         value: '60'
       - key: PUBLIC_RATE_WINDOW_S
