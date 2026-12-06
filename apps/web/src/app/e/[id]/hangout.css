@@ -44,7 +44,8 @@
 .hangout-description { white-space: pre-line; margin: 0; }
 .hangout-place { font-weight: 600; }
 
-.hangout-map-wrap { height: 280px; border-radius: 16px; overflow: hidden; border: 1px solid var(--color-border); }
+/* isolation keeps Leaflet's high z-index panes (400-1000) under the header, dialogs and toasts. */
+.hangout-map-wrap { position: relative; isolation: isolate; height: 280px; border-radius: 16px; overflow: hidden; border: 1px solid var(--color-border); }
 .hangout-map { width: 100%; height: 100%; background: #eae7e1; font-family: inherit; }
 .hangout-map-loading { animation: hangout-pulse 1.4s ease-in-out infinite; }
 .hangout-pin-anchor { background: none; border: 0; }

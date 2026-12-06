@@ -91,14 +91,14 @@
   .discover { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   .discover-list { padding: var(--space-lg) var(--space-lg) var(--space-xl); }
   .discover-map {
-    display: block; position: sticky; top: var(--header-h); z-index: 0;
+    display: block; position: sticky; top: var(--header-h); z-index: 0; isolation: isolate;
     height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h));
   }
 }
 /* Phones, map mode: a full-height map between the search bar and the bottom tabs. */
 @media (max-width: 767px) {
   .discover[data-map-open] .discover-map {
-    display: block; position: fixed; z-index: 15; left: 0; right: 0; top: var(--mobile-bar-h);
+    display: block; position: fixed; z-index: 15; isolation: isolate; left: 0; right: 0; top: var(--mobile-bar-h);
     bottom: calc(56px + env(safe-area-inset-bottom));
   }
 }
