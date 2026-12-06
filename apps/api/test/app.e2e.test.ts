@@ -95,6 +95,14 @@ describe('app', () => {
     expect(res.body).toEqual({ ok: true });
   });
 
+  it('GET /health/ip echoes the caller address the rate limiter uses, ignoring a spoofed X-Forwarded-For', async () => {
+    const res = await request(app.getHttpServer()).get('/health/ip').set('X-Forwarded-For', '203.0.113.9');
+    expect(res.status).toBe(200);
+    expect(typeof res.body.ip).toBe('string');
+    expect(res.body.ip).not.toBe('203.0.113.9');
+    expect(res.body.ip).toMatch(/127\.0\.0\.1|::1/);
+  });
+
   it('protected route returns 401 envelope without a token', async () => {
     const res = await request(app.getHttpServer()).get('/test/protected');
     expect(res.status).toBe(401);

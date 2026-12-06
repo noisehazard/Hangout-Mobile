@@ -1,0 +1,40 @@
+# The API on Render, as it is set up in the dashboard (service "hangout-api").
+# Render only applies this file to services managed by a Blueprint; the existing
+# service was created by hand, so this is the written record of its settings. If you
+# ever recreate it, use New > Blueprint on this repo.
+# Secrets (sync: false) are entered in the dashboard and never stored here.
+services:
+  - type: web
+    name: hangout-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: commit
+    # NODE_ENV=production makes a plain `npm ci` skip devDependencies (tsup, typescript).
+    buildCommand: npm ci --include=dev && npm run build:shared && npm run build -w @hangout/api
+    startCommand: node apps/api/dist/main.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: SUPABASE_URL
+        value: https://iziiwwdixpfrmemmifog.supabase.co
+      - key: CORS_ORIGINS
+        value: https://hangout-web-kappa.vercel.app
+      # Render's proxy adds one hop. Check after any change: GET /health/ip must
+      # show your real public IP, also when you send a fake X-Forwarded-For.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: PUBLIC_RATE_LIMIT
+        value: '60'
+      - key: PUBLIC_RATE_WINDOW_S
+        value: '60'
+      # Transaction pooler (port 6543), user hangout_api.<project-ref>, ?sslmode=no-verify
+      - key: DATABASE_URL
+        sync: false
+      # Same value as HANGOUT_SSR_SECRET on Vercel.
+      - key: SSR_FORWARD_SECRET
+        sync: false
