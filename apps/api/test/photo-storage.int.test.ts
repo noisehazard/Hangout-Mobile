@@ -20,7 +20,7 @@ async function upload(
       Authorization: `Bearer ${user.token}`,
       'Content-Type': contentType,
     },
-    body,
+    body: body as BodyInit,
   });
   await res.text();
   if (res.ok) uploaded.push(`${bucket}/${path}`);
