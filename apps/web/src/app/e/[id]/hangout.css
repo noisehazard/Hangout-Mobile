@@ -80,7 +80,7 @@
 .hangout-error { font-size: var(--text-sm); }
 
 .hangout-state { max-width: 480px; margin: 0 auto; padding: 72px var(--space-md); text-align: center; }
-.hangout-state-title { margin: 0 0 var(--space-sm); font-size: 1.0625rem; font-weight: 600; }
+.hangout-state-title { margin: 0 0 var(--space-sm); font-size: var(--text-md); font-weight: 600; }
 .hangout-skeleton-line { height: 18px; margin-top: 12px; border-radius: 6px; background: var(--color-bg-element); }
 .hangout-skeleton-short { width: 55%; }
 .hangout-skeleton { animation: hangout-pulse 1.4s ease-in-out infinite; }
@@ -98,7 +98,7 @@
 /* Host tools */
 .host-tools h2 { margin-bottom: var(--space-sm); }
 .host-buttons { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.host-buttons .btn-ghost { text-decoration: none; font-size: 0.9375rem; }
+.host-buttons .btn-ghost { text-decoration: none; font-size: var(--text-sm); }
 .host-danger { color: var(--color-accent-strong); }
 .host-panel { margin-top: var(--space-md); padding: var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg-element); }
 .host-label { display: block; margin: 0; font-weight: 600; }
@@ -114,7 +114,7 @@
 .host-switch:disabled { opacity: 0.6; cursor: default; }
 .host-switch-knob {
   position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s ease;
+  box-shadow: 0 1px 3px rgba(60, 40, 20, 0.25); transition: transform 0.15s ease;
 }
 .host-switch[aria-checked='true'] .host-switch-knob { transform: translateX(20px); }
 

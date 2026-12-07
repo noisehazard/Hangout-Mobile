@@ -2,7 +2,7 @@ import type { LegalSection } from '@hangout/shared';
 
 export function LegalPage({ title, sections }: { title: string; sections: LegalSection[] }) {
   return (
-    <main className="page">
+    <main className="page legal">
       <h1>{title}</h1>
       {sections.map((s, i) => (
         <section key={i}>

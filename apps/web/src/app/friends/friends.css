@@ -4,20 +4,20 @@
 .friends-add .field { flex: 1; min-width: 0; }
 .friends-error { color: var(--color-accent-strong); font-weight: 600; }
 .friends-section { margin-top: var(--space-lg); }
-.friends-section h2 { margin: 0 0 var(--space-sm); font-size: 1.25rem; }
+.friends-section h2 { margin: 0 0 var(--space-sm); font-size: var(--text-lg); }
 .friends-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 
-.friends-filter { display: inline-flex; border: 1px solid var(--color-border); border-radius: 999px; overflow: hidden; margin-bottom: var(--space-sm); }
+.friends-filter { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: var(--radius-chip); overflow: hidden; padding: 2px; margin-bottom: var(--space-sm); }
 .friends-filter button {
-  padding: 8px var(--space-md); border: 0; background: none; font: inherit; font-weight: 600; color: var(--color-text); cursor: pointer;
+  padding: 8px var(--space-md); border: 0; border-radius: var(--radius-chip); background: none; font: inherit; font-weight: 600; color: var(--color-text); cursor: pointer;
 }
 .friends-filter button[aria-pressed='true'] { background: var(--color-text); color: var(--color-bg); }
 
-.friends-list { list-style: none; margin: 0; padding: 0; }
+.friends-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
 .friends-row { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--color-border); }
 .friends-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .friends-handle { font-weight: 600; color: var(--color-text); overflow-wrap: anywhere; }
-.friends-sub { font-size: 0.875rem; }
+.friends-sub { font-size: var(--text-sm); }
 .friends-avatar {
   flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%;
   overflow: hidden; background: var(--color-bg-element); font-weight: 700;

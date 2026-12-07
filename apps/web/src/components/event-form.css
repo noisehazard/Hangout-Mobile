@@ -1,4 +1,4 @@
-/* Create / edit form: the hangout page's look (tokens.css colours, 16px radii, soft shadows). */
+/* Create / edit form: the hangout page's look (tokens.css colours, 6px radii, borders for depth). */
 
 .event-page { max-width: 760px; margin: 0 auto; padding: var(--space-lg) var(--space-md) calc(var(--space-xl) + 56px); }
 @media (min-width: 768px) { .event-page { padding: var(--space-xl) var(--space-lg); } }
@@ -70,13 +70,13 @@
 .form-switch[aria-checked='true'] { background: var(--color-accent-strong); }
 .form-switch-knob {
   position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s ease;
+  box-shadow: 0 1px 3px rgba(60, 40, 20, 0.25); transition: transform 0.15s ease;
 }
 .form-switch[aria-checked='true'] .form-switch-knob { transform: translateX(20px); }
 
 .form-footer { padding-top: var(--space-lg); border-top: 1px solid var(--color-border); }
 .form-error { margin: 0 0 var(--space-md); }
-.form-submit { width: 100%; padding: 14px var(--space-lg); font-size: 1.0625rem; }
+.form-submit { width: 100%; padding: 14px var(--space-lg); font-size: var(--text-md); }
 @media (min-width: 768px) { .form-submit { width: auto; min-width: 220px; } }
 
 /* Location picker */
@@ -114,12 +114,12 @@
   transform: rotate(-45deg); background: var(--color-accent); box-shadow: var(--shadow-float); cursor: grab;
 }
 .picker-place { margin: var(--space-sm) 0 0; font-weight: 600; }
-.picker-attribution { margin: 4px 0 0; font-size: 0.75rem; color: var(--color-text-muted); }
+.picker-attribution { margin: 4px 0 0; font-size: var(--text-xs); color: var(--color-text-muted); }
 .picker-attribution a { color: inherit; }
 
 /* Page states (loading, signed out, not yours) */
 .event-state { max-width: 480px; margin: 0 auto; padding: 72px var(--space-md); text-align: center; }
-.event-state-title { margin: 0 0 var(--space-md); font-size: 1.0625rem; font-weight: 600; }
+.event-state-title { margin: 0 0 var(--space-md); font-size: var(--text-md); font-weight: 600; }
 .event-skeleton { animation: form-pulse 1.4s ease-in-out infinite; }
 .event-skeleton-block { height: 220px; border-radius: var(--radius); background: var(--color-bg-element); }
 .event-skeleton-line { height: 18px; margin-top: 16px; border-radius: 6px; background: var(--color-bg-element); }
