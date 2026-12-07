@@ -66,6 +66,7 @@ describe('/v1/me (local Supabase)', () => {
       isAdmin: false,
       avatarUrl: null,
       isAnonymous: false,
+      bio: null,
     });
   });
 

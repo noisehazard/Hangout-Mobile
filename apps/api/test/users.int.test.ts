@@ -137,6 +137,8 @@ describe('users, reports and me (profiles)', () => {
       mutualFriends: 0,
       relationship: 'i_blocked',
       requestId: null,
+      bio: null,
+      hangouts: [],
     });
   });
 

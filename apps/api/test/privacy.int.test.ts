@@ -166,8 +166,19 @@ describe('privacy baseline through asCaller (local Supabase)', () => {
     expect(seenByBlocker).toHaveLength(1);
     expect(seenByBlocker[0].relationship).toBe('i_blocked');
     expect(Object.keys(seenByBlocker[0]).sort()).toEqual(
-      ['avatar_url', 'created_at', 'handle', 'id', 'mutual_friends', 'relationship', 'request_id', 'verified'].sort(),
+      [
+        'avatar_url',
+        'bio',
+        'created_at',
+        'handle',
+        'id',
+        'mutual_friends',
+        'relationship',
+        'request_id',
+        'verified',
+      ].sort(),
     );
+    expect(seenByBlocker[0].bio).toBeNull();
   });
 
   it('unverified user cannot join', async () => {
