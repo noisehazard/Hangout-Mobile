@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  sourceImageUrl,
   BBoxSchema,
   EventDetailSchema,
   EventInputSchema,
@@ -128,17 +129,42 @@ describe('BBoxSchema', () => {
   });
 });
 
+describe('sourceImageUrl', () => {
+  it('keeps https images on the source sites\' image hosts only', () => {
+    expect(sourceImageUrl('https://files.iticket.md/events/1/a.jpg')).toBe('https://files.iticket.md/events/1/a.jpg');
+    expect(sourceImageUrl('https://i.simpalsmedia.com/afisha.md/cover/a.webp')).toBe('https://i.simpalsmedia.com/afisha.md/cover/a.webp');
+    for (const bad of [
+      'http://files.iticket.md/a.jpg',
+      'https://evil.example/a.jpg',
+      'https://files.iticket.md.evil.example/a.jpg',
+      'https://user:pw@files.iticket.md/a.jpg',
+      'https://files.iticket.md:8443/a.jpg',
+      'not a url',
+      null,
+    ]) {
+      expect(sourceImageUrl(bad)).toBeNull();
+    }
+  });
+});
+
 describe('source (where an imported hangout came from)', () => {
   it('keeps a source with an https listing link', () => {
     const c = PublicEventCardStrictSchema.parse({ ...CARD, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1' } });
-    expect(c.source).toEqual({ name: 'afisha.md', url: 'https://afisha.md/ro/events/1' });
+    expect(c.source).toEqual({ name: 'afisha.md', url: 'https://afisha.md/ro/events/1', imageUrl: null });
+  });
+  it("keeps the listing's https image; a missing or non-https one is null", () => {
+    const img = 'https://i.simpalsmedia.com/afisha.md/cover/775x390/a.webp';
+    const c = PublicEventCardSchema.parse({ ...CARD, source: { name: 'afisha.md', url: null, imageUrl: img } });
+    expect(c.source?.imageUrl).toBe(img);
+    const bad = PublicEventCardSchema.parse({ ...CARD, source: { name: 'afisha.md', url: null, imageUrl: 'http://x.example/a.jpg' } });
+    expect(bad.source).toEqual({ name: 'afisha.md', url: null, imageUrl: null });
   });
   it('a missing source (older API) parses as null', () => {
     expect(PublicEventCardSchema.parse(CARD).source).toBeNull();
   });
   it('a non-https link is dropped but the tag stays', () => {
     const c = PublicEventCardSchema.parse({ ...CARD, source: { name: 'afisha.md', url: 'javascript:alert(1)' } });
-    expect(c.source).toEqual({ name: 'afisha.md', url: null });
+    expect(c.source).toEqual({ name: 'afisha.md', url: null, imageUrl: null });
   });
   it('a malformed source becomes null instead of failing the card', () => {
     expect(PublicEventCardSchema.parse({ ...CARD, source: { name: '' } }).source).toBeNull();

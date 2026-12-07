@@ -76,8 +76,17 @@ describe('EventCard', () => {
   });
 
   it('tags an imported hangout with its source', () => {
-    render(<EventCard event={{ ...pub, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1' } }} center={null} />);
+    render(<EventCard event={{ ...pub, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1', imageUrl: null } }} center={null} />);
     expect(screen.getByTestId('source-tag')).toHaveTextContent('From afisha.md');
+  });
+
+  it("shows an imported hangout's listing image through the image proxy, not straight from the site", () => {
+    const img = 'https://files.iticket.md/events/1/a.jpg';
+    render(<EventCard event={{ ...pub, photoUrl: null, source: { name: 'iticket.md', url: null, imageUrl: img } }} center={null} />);
+    const el = screen.getByTestId('listing-image');
+    // Same-origin proxy path (the test environment prefixes its own origin).
+    expect(new URL(el.getAttribute('src')!, 'http://localhost').pathname).toBe('/_next/image');
+    expect(decodeURIComponent(el.getAttribute('src')!)).toContain(img);
   });
 
   it("shows no source tag on people's own hangouts", () => {

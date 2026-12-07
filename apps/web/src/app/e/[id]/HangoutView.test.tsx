@@ -115,7 +115,7 @@ describe('HangoutView signed out', () => {
       <HangoutView
         id={ID}
         k={undefined}
-        initial={{ ...pub, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1' } }}
+        initial={{ ...pub, source: { name: 'afisha.md', url: 'https://afisha.md/ro/events/1', imageUrl: null } }}
       />,
     );
     expect(screen.getByTestId('source-tag')).toHaveTextContent('From afisha.md');
@@ -126,7 +126,7 @@ describe('HangoutView signed out', () => {
   });
 
   it('shows the tag without a link when the source has none', () => {
-    render(<HangoutView id={ID} k={undefined} initial={{ ...pub, source: { name: 'Luma', url: null } }} />);
+    render(<HangoutView id={ID} k={undefined} initial={{ ...pub, source: { name: 'Luma', url: null, imageUrl: null } }} />);
     expect(screen.getByTestId('source-tag')).toHaveTextContent('From Luma');
     expect(screen.queryByRole('link', { name: /original listing/ })).toBeNull();
   });

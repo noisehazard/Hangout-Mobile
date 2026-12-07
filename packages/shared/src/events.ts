@@ -31,10 +31,39 @@ export const BusinessSchema = z.object({ name: z.string(), verified: z.boolean()
  * Null for people's own hangouts. A missing or malformed value becomes null, and a link that
  * isn't https becomes null, so older API versions and odd source data never break a parse.
  */
+/**
+ * The image hosts of the sites events are imported from (afisha.md's is simpalsmedia). The API
+ * passes on a listing's image only from these, and the website's image proxy fetches only these.
+ */
+export const SOURCE_IMAGE_HOSTS = ['i.simpalsmedia.com', 'files.iticket.md', 'www.fest.md', 'fest.md'] as const;
+
+/** The link, normalised, if it is a plain https image on one of SOURCE_IMAGE_HOSTS; else null. */
+export function sourceImageUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    const ok =
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      u.port === '' &&
+      (SOURCE_IMAGE_HOSTS as readonly string[]).includes(u.hostname);
+    return ok ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export const EventSourceSchema = z
   .object({
     name: z.string().min(1).max(60),
     url: z.string().url().startsWith('https://').nullable().catch(null),
+    /**
+     * The listing's own share image, from the source site's image host (the API's allow-list).
+     * Clients show it through a proxy (the website's image optimiser), never straight from the host.
+     * Missing (older APIs) or malformed → null.
+     */
+    imageUrl: z.string().url().startsWith('https://').nullable().catch(null),
   })
   .nullable()
   .catch(null);

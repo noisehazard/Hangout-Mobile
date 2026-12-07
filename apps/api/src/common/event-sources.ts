@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
-import type { EventSource } from '@hangout/shared';
+import { sourceImageUrl, type EventSource } from '@hangout/shared';
 import type { CallerTx } from '../db/db.service';
 
-type SourceRow = { event_id: string; source_label: string; url: string | null };
+/** image_url arrives with 0039; before it the column is missing and reads as undefined. */
+type SourceRow = { event_id: string; source_label: string; url: string | null; image_url?: string | null };
 
 /** Only https links to a listing are passed on; anything else keeps the tag without a link. */
 function safeUrl(url: string | null): string | null {
@@ -26,7 +27,10 @@ export async function sourcesFor(tx: CallerTx, ids: string[]): Promise<Map<strin
     )}]::uuid[])`,
   );
   return new Map(
-    (r.rows as SourceRow[]).map((s) => [s.event_id, { name: s.source_label, url: safeUrl(s.url) }]),
+    (r.rows as SourceRow[]).map((s) => [
+      s.event_id,
+      { name: s.source_label, url: safeUrl(s.url), imageUrl: sourceImageUrl(s.image_url) },
+    ]),
   );
 }
 
