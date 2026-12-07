@@ -20,3 +20,14 @@ export function verifyFailureMessage(err: AuthFailure): string {
   if (err.code === 'otp_expired' || err.code === 'invalid_credentials') return INVALID_CODE;
   return GENERIC;
 }
+
+/** Password sign-in and sign-up. A wrong password and an unknown email read the same. */
+export function passwordFailureMessage(err: AuthFailure): string {
+  if (err.status === 429 || err.code?.startsWith('over_')) return TOO_MANY;
+  if (err.code === 'invalid_credentials') {
+    return 'Wrong email or password. No password yet, or forgot it? Sign in with a code instead.';
+  }
+  if (err.code === 'weak_password') return 'Pick a stronger password: longer, and not a common one.';
+  if (err.code === 'email_not_confirmed') return 'Confirm your email first: use "Create account" again to get a new code.';
+  return GENERIC;
+}

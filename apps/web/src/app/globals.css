@@ -129,3 +129,7 @@ a { color: var(--color-accent-strong); }
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
 }
 .tabs-sheet p { margin: 0 0 var(--space-sm); }
+
+/* Sign-in dialog: Google first, then the email options */
+.signin-google { width: 100%; justify-content: center; }
+.signin-or { text-align: center; color: var(--color-text-muted); font-size: 0.875rem; margin: var(--space-sm) 0; }
