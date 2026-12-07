@@ -174,7 +174,7 @@
 /* ---------- Your hangouts strip ---------- */
 .mine-strip { margin-bottom: var(--space-lg); padding-bottom: var(--space-lg); border-bottom: 1px solid var(--color-border); }
 .mine-scroller {
-  display: flex; gap: var(--space-md); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px;
+  display: flex; gap: var(--space-md); overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 4px 4px; margin: -4px -4px 0; scroll-padding: 0 4px; /* room for the focus outline */
   scrollbar-width: thin;
 }
 .mine-item { flex: none; width: 200px; scroll-snap-align: start; }
