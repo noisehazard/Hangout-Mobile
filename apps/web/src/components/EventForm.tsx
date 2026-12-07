@@ -254,7 +254,7 @@ export function EventForm({ initial, onSubmit }: Props) {
               type="button"
               className="form-chip"
               aria-pressed={vibe === v}
-              style={{ '--vibe': vibeStyle(v).ink } as React.CSSProperties}
+              style={{ '--vibe': vibeStyle(v).ink, '--vibe-tint': vibeStyle(v).tint } as React.CSSProperties}
               onClick={() => setVibe((cur) => (cur === v ? null : v))}
             >
               {v}
