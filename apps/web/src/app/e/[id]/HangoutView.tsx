@@ -159,7 +159,7 @@ function SignedInHangout({ event, joining, joinError, onJoin, onChanged, onLinkC
         <div className="hangout-main">
           <h1 className="hangout-title">{event.title}</h1>
           <VibeLine event={event} />
-          {event.business?.verified && <p className="hangout-business">Hosted by {event.business.name}</p>}
+          {event.business?.verified && <p className="hangout-business">Verified business: {event.business.name}</p>}
           <SourceLine source={event.source} />
           {event.visibility !== 'public' && (
             <p className="hangout-private">{event.visibility === 'friends' ? 'Friends only' : 'Close friends'}</p>

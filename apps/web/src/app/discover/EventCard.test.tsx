@@ -63,7 +63,7 @@ describe('EventCard', () => {
 
   it('names a verified business host on a public card', () => {
     render(<EventCard event={{ ...pub, business: { name: 'Vinăria X', verified: true } }} center={null} />);
-    expect(screen.getByText(/Vinăria X/)).toBeInTheDocument();
+    expect(screen.getByText(/Verified.*Vinăria X/)).toBeInTheDocument();
   });
 
   it('tags an imported hangout with its source', () => {

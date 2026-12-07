@@ -48,7 +48,7 @@ export function EventCard({ event, center, highlighted = false, anchor = false, 
             </span>
           )}
           {event.business?.verified && (
-            <span className="discover-badge discover-badge-business">{event.business.name}</span>
+            <span className="discover-badge discover-badge-business">Verified: {event.business.name}</span>
           )}
           {event.source && (
             <span className="discover-badge discover-badge-source" data-testid="source-tag">

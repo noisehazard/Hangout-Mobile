@@ -267,7 +267,7 @@ describe('HangoutView signed in', () => {
     signedInAs(ME);
     api.getEvent.mockResolvedValue(full({ business: { name: 'Vinăria X', verified: true } }));
     render(<HangoutView id={ID} k={undefined} initial={pub} />);
-    expect(await screen.findByText(/Vinăria X/)).toBeInTheDocument();
+    expect(await screen.findByText(/Verified business.*Vinăria X/)).toBeInTheDocument();
   });
 
   it('shows a join error verbatim', async () => {

@@ -31,6 +31,13 @@ const anyTime = { window: 'any' as const, vibe: null };
 beforeEach(() => api.listings.mockReset());
 
 describe('MoreEvents', () => {
+  it('shows one vibe stamp per listing', async () => {
+    api.listings.mockResolvedValue({ listings: [listing()] });
+    const { container } = render(<MoreEvents center={CHISINAU} filters={anyTime} />);
+    await screen.findByText('Organ night');
+    expect(container.querySelectorAll('.stamp')).toHaveLength(1);
+  });
+
   it('lists events with their venue and a "From afisha.md" tag, each linking to the original page in a new tab', async () => {
     api.listings.mockResolvedValue({ listings: [listing()] });
     render(<MoreEvents center={CHISINAU} filters={anyTime} />);

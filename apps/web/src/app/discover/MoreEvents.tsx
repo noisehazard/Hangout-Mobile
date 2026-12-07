@@ -65,7 +65,6 @@ export function MoreEvents({ center, filters }: { center: LatLng; filters: Filte
                 <span className="more-event-body">
                   <span className="more-event-meta">
                     {l.vibe && <VibeStamp vibe={l.vibe} />}
-                    {l.vibe && <VibeStamp vibe={l.vibe} />}
                     <span className="more-event-when">{whenLabel(l.startsAt, l.endsAt)}</span>
                     <span className="more-event-source" data-testid="source-tag">
                       From {l.source} ↗
