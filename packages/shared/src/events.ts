@@ -41,7 +41,7 @@ export const EventSourceSchema = z
 export type EventSource = z.infer<typeof EventSourceSchema>;
 
 export const PersonSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   handle: z.string().nullable(),
   avatarUrl: ImageUrlSchema,
 });
@@ -50,7 +50,7 @@ export type Person = z.infer<typeof PersonSchema>;
 // Response schemas are non-strict (unknown keys are stripped) so installed app versions keep
 // working when the API adds fields. The *Strict variants are the exact privacy allow-list.
 export const PublicEventCardSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   title: z.string(),
   vibe: z.string().nullable(),
   photoUrl: ImageUrlSchema,
@@ -87,7 +87,7 @@ export const EventDetailSchema = EventCardSchema.extend({
   isHost: z.boolean(),
   isGoing: z.boolean(),
   // Filled only for the host.
-  linkToken: z.string().uuid().nullable(),
+  linkToken: z.guid().nullable(),
   /** How the host chose to show the location; lets the host's edit form prefill it. Not in the public variants. */
   precision: z.enum(['exact', 'approx']),
 });
@@ -149,7 +149,7 @@ export const EventInputSchema = z
 export type EventInput = z.infer<typeof EventInputSchema>;
 
 export const MessageSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   body: z.string(),
   createdAt: iso(),
   author: PersonSchema,

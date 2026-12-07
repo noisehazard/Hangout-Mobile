@@ -9,7 +9,7 @@ export const BIO_MAX = 160;
 
 /** One of the hangouts a person is hosting, as listed on their profile (no location). */
 export const UserHangoutSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   title: z.string(),
   vibe: z.string().nullable(),
   startsAt: z.iso.datetime({ offset: true }),
@@ -21,14 +21,14 @@ export type UserHangout = z.infer<typeof UserHangoutSchema>;
 // Lenient (stripping) like the other response schemas. bio and hangouts default so a
 // response from an older API still parses.
 export const PublicProfileSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   handle: z.string().nullable(),
   avatarUrl: ImageUrlSchema,
   verified: z.boolean(),
   memberSince: z.iso.datetime({ offset: true }).nullable(),
   mutualFriends: z.number().int(),
   relationship: RelationshipSchema,
-  requestId: z.string().uuid().nullable(),
+  requestId: z.guid().nullable(),
   bio: z.string().nullable().default(null),
   hangouts: z.array(UserHangoutSchema).default([]),
 });
@@ -43,7 +43,7 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export const ReportInputSchema = z.object({
   targetType: z.enum(['user', 'event']),
-  targetId: z.string().uuid(),
+  targetId: z.guid(),
   reason: z.enum(REPORT_REASONS),
 });
 export type ReportInput = z.infer<typeof ReportInputSchema>;

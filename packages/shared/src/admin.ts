@@ -5,9 +5,9 @@ import { z } from 'zod';
 const Iso = z.iso.datetime({ offset: true });
 
 export const AdminReportSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   targetType: z.enum(['event', 'user']),
-  targetId: z.string().uuid(),
+  targetId: z.guid(),
   reason: z.string(),
   reporterHandle: z.string().nullable(),
   createdAt: Iso,

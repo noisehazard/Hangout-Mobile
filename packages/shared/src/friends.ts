@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { PersonSchema } from './events';
 
 const iso = () => z.iso.datetime({ offset: true });
-const HangoutRefSchema = z.object({ id: z.string().uuid(), title: z.string() });
+const HangoutRefSchema = z.object({ id: z.guid(), title: z.string() });
 
 // Lenient (stripping) like the event schemas, so older clients survive added fields.
 export const FriendSchema = PersonSchema.extend({
@@ -13,14 +13,14 @@ export const FriendSchema = PersonSchema.extend({
 export type Friend = z.infer<typeof FriendSchema>;
 
 export const FriendRequestSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   from: PersonSchema,
   createdAt: iso(),
 });
 export type FriendRequest = z.infer<typeof FriendRequestSchema>;
 
 export const InviteSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   hangout: HangoutRefSchema,
   fromHandle: z.string().nullable(),
   createdAt: iso(),
@@ -43,7 +43,7 @@ export const SendFriendRequestInputSchema = z.object({
 export type SendFriendRequestInput = z.infer<typeof SendFriendRequestInputSchema>;
 
 export const InviteFriendInputSchema = z.object({
-  friendId: z.string().uuid(),
+  friendId: z.guid(),
 });
 export type InviteFriendInput = z.infer<typeof InviteFriendInputSchema>;
 

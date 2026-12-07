@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ImageUrlSchema } from './events';
 
 export const MeSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   handle: z.string().nullable(),
   verified: z.boolean(),
   isAdmin: z.boolean(),
