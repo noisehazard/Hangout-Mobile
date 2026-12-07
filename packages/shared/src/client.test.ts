@@ -343,7 +343,7 @@ describe('admin client methods', () => {
   it('adminImports reads GET /admin/imports and drops a non-https link', async () => {
     const { client, fetchMock } = make('abc', json({ imports: [IMPORT] }));
     const { imports } = await client.adminImports();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.test/admin/imports');
+    expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[0]).toBe('https://api.test/admin/imports');
     expect(imports[0]?.title).toBe('Hamlet');
     expect(imports[0]?.url).toBeNull();
   });
