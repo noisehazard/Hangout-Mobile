@@ -32,7 +32,7 @@ export function Header() {
   return (
     <header className="site-header">
       <Link href="/" className="logo">
-        Hangout
+        hangout<span className="logo-dot">.</span>
       </Link>
       <div className="header-search" data-slot="search" />
       <div className="header-actions">
