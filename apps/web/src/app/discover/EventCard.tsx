@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { isLive, whenLabel } from '@/lib/event-time';
 import { friendsLabel } from '@/lib/friends-label';
 import { distanceKm, formatDistance, type LatLng } from '@/lib/geo';
+import { VibeStamp } from '@/components/VibeStamp';
 import { vibeStyle } from '@/lib/vibe-style';
 
 type Props = {
@@ -35,15 +36,11 @@ export function EventCard({ event, center, highlighted = false, anchor = false, 
       onMouseLeave={() => onHover?.(null)}
     >
       <Link href={`/e/${event.id}`} className="discover-card-link" onFocus={() => onHover?.(event.id)}>
-        <div className="discover-card-media" style={{ ['--vibe' as string]: style.color }}>
+        <div className="discover-card-media" style={{ ['--vibe' as string]: style.tint }}>
           {event.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- user photo from Storage, size unknown
             <img src={event.photoUrl} alt="" loading="lazy" />
-          ) : (
-            <span className="discover-card-emoji" aria-hidden="true">
-              {style.emoji}
-            </span>
-          )}
+          ) : null}
           {live && (
             <span className="discover-badge discover-badge-live">
               <span className="live-dot" aria-hidden="true" />
@@ -51,7 +48,7 @@ export function EventCard({ event, center, highlighted = false, anchor = false, 
             </span>
           )}
           {event.business?.verified && (
-            <span className="discover-badge discover-badge-business">✔ {event.business.name}</span>
+            <span className="discover-badge discover-badge-business">{event.business.name}</span>
           )}
           {event.source && (
             <span className="discover-badge discover-badge-source" data-testid="source-tag">
@@ -80,7 +77,11 @@ export function EventCard({ event, center, highlighted = false, anchor = false, 
             )}
           </div>
           <p className="discover-card-meta">
-            {event.vibe ? `${style.emoji} ${event.vibe} · ` : ''}
+            {event.vibe && (
+              <>
+                <VibeStamp vibe={event.vibe} />{' '}
+              </>
+            )}
             {live ? 'Happening now' : whenLabel(event.startsAt, event.endsAt)}
           </p>
           <p className="discover-card-meta">

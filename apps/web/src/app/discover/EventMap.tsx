@@ -15,7 +15,6 @@ import MarkerClusterGroup from 'react-leaflet-cluster';
 
 import { isLive, pinTimeLabel } from '@/lib/event-time';
 import { type LatLng, normalizeBounds } from '@/lib/geo';
-import { vibeStyle } from '@/lib/vibe-style';
 
 import type { DiscoverEvent } from './useDiscover';
 
@@ -59,13 +58,12 @@ function MapSync({ view, onBounds, onSelect }: Pick<Props, 'view' | 'onBounds' |
 }
 
 function pinIcon(event: DiscoverEvent, active: boolean): L.DivIcon {
-  const { emoji } = vibeStyle(event.vibe);
   const live = isLive(event.startsAt, event.endsAt);
   const cls = ['event-pin', active && 'is-active', live && 'is-live'].filter(Boolean).join(' ');
   return L.divIcon({
     className: 'event-pin-anchor',
     iconSize: [0, 0],
-    html: `<div class="${cls}"><span class="event-pin-emoji">${emoji}</span>${pinTimeLabel(event.startsAt, event.endsAt)}</div>`,
+    html: `<div class="${cls}">${pinTimeLabel(event.startsAt, event.endsAt)}</div>`,
   });
 }
 

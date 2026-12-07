@@ -169,15 +169,11 @@ export function EventForm({ initial, onSubmit }: Props) {
 
   return (
     <form className="event-form" onSubmit={submit} noValidate>
-      <div className="form-photo" style={{ '--vibe': style.color } as React.CSSProperties}>
+      <div className="form-photo" style={{ '--vibe': style.tint } as React.CSSProperties}>
         {photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- a Storage URL of unknown size
           <img src={photoUrl} alt="Hangout photo" />
-        ) : (
-          <span className="form-photo-emoji" aria-hidden="true">
-            {style.emoji}
-          </span>
-        )}
+        ) : null}
         {uploading && (
           <span className="form-photo-busy" role="status">
             Uploading…
@@ -185,7 +181,7 @@ export function EventForm({ initial, onSubmit }: Props) {
         )}
         <div className="form-photo-actions">
           <button type="button" className="form-photo-button" onClick={() => fileInput.current?.click()} disabled={uploading}>
-            {photoUrl ? 'Change photo' : '📷 Add photo'}
+            {photoUrl ? 'Change photo' : 'Add photo'}
           </button>
           {photoUrl && !uploading && (
             <button type="button" className="form-photo-button" onClick={() => setPhotoUrl(null)}>
@@ -258,10 +254,10 @@ export function EventForm({ initial, onSubmit }: Props) {
               type="button"
               className="form-chip"
               aria-pressed={vibe === v}
-              style={{ '--vibe': vibeStyle(v).color } as React.CSSProperties}
+              style={{ '--vibe': vibeStyle(v).ink } as React.CSSProperties}
               onClick={() => setVibe((cur) => (cur === v ? null : v))}
             >
-              <span aria-hidden="true">{vibeStyle(v).emoji}</span> {v}
+              {v}
             </button>
           ))}
         </div>

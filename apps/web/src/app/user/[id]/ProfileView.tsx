@@ -209,7 +209,7 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
             {name}
             {!blocked && profile.verified && (
               <span className="profile-verified" role="img" aria-label="Verified">
-                ✔
+                Verified
               </span>
             )}
           </h1>
@@ -274,7 +274,7 @@ function Profile({ profile, onChanged }: { profile: PublicProfile; onChanged: ()
         )}
         {rel === 'friends' && (
           <>
-            <span className="profile-friends">Friends ✓</span>
+            <span className="profile-friends">Friends</span>
             <button type="button" className="btn-ghost" disabled={busy} onClick={removeFriend}>
               Remove friend
             </button>

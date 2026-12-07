@@ -43,9 +43,6 @@ export function SignInRequired({ prompt, children }: Props) {
   if (loading) return <FormSkeleton label="Loading" />;
   return (
     <div className="event-state">
-      <span className="event-state-emoji" aria-hidden="true">
-        👋
-      </span>
       <p className="event-state-title">{prompt}</p>
       <button type="button" className="btn" onClick={() => requireAuth(() => {})}>
         Sign in

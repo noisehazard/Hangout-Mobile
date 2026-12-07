@@ -42,14 +42,14 @@ describe('EventCard', () => {
   it('shows the host and friends going on a signed-in card', () => {
     render(<EventCard event={signedIn} center={null} />);
     expect(screen.getByTestId('host')).toHaveAccessibleName('Hosted by @maria');
-    expect(screen.getByText(/5 going · 👥 2 friends going/)).toBeInTheDocument();
+    expect(screen.getByText(/5 going · 2 friends going/)).toBeInTheDocument();
   });
 
   it('says friends here while live and shows nothing at zero', () => {
     const now = Date.now();
     const live = { ...signedIn, friendsGoing: 1, startsAt: new Date(now - HOUR).toISOString(), endsAt: new Date(now + HOUR).toISOString() };
     const { rerender, container } = render(<EventCard event={live} center={null} />);
-    expect(screen.getByText(/👥 1 friend here/)).toBeInTheDocument();
+    expect(screen.getByText(/1 friend here/)).toBeInTheDocument();
     rerender(<EventCard event={{ ...live, friendsGoing: 0 }} center={null} />);
     expect(container.textContent).not.toMatch(/friend/i);
   });

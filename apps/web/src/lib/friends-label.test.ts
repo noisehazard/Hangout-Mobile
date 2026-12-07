@@ -12,15 +12,15 @@ describe('friendsLabel', () => {
     expect(friendsLabel(0, START, END, NOW)).toBeNull();
   });
   it('says "here" while live', () => {
-    expect(friendsLabel(1, START, END, NOW)).toBe('👥 1 friend here');
-    expect(friendsLabel(3, START, END, NOW)).toBe('👥 3 friends here');
+    expect(friendsLabel(1, START, END, NOW)).toBe('1 friend here');
+    expect(friendsLabel(3, START, END, NOW)).toBe('3 friends here');
   });
   it('says "going" before it starts', () => {
-    expect(friendsLabel(1, LATER, '2030-01-02T20:00:00.000Z', NOW)).toBe('👥 1 friend going');
-    expect(friendsLabel(3, LATER, '2030-01-02T20:00:00.000Z', NOW)).toBe('👥 3 friends going');
+    expect(friendsLabel(1, LATER, '2030-01-02T20:00:00.000Z', NOW)).toBe('1 friend going');
+    expect(friendsLabel(3, LATER, '2030-01-02T20:00:00.000Z', NOW)).toBe('3 friends going');
   });
   it('treats the start as live and the end as over', () => {
-    expect(friendsLabel(2, START, END, new Date(START))).toBe('👥 2 friends here');
-    expect(friendsLabel(2, START, END, new Date(END))).toBe('👥 2 friends going');
+    expect(friendsLabel(2, START, END, new Date(START))).toBe('2 friends here');
+    expect(friendsLabel(2, START, END, new Date(END))).toBe('2 friends going');
   });
 });

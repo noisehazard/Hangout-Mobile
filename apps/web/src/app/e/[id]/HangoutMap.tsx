@@ -23,9 +23,9 @@ export default function HangoutMap({ latitude, longitude, approximate, vibe }: P
       L.divIcon({
         className: 'hangout-pin-anchor',
         iconSize: [0, 0],
-        html: `<div class="hangout-pin" style="--vibe:${style.color}">${style.emoji}</div>`,
+        html: `<div class="hangout-pin" style="--vibe:${style.ink}"></div>`,
       }),
-    [style.color, style.emoji],
+    [style.ink],
   );
 
   return (
@@ -45,7 +45,7 @@ export default function HangoutMap({ latitude, longitude, approximate, vibe }: P
         <Circle
           center={[latitude, longitude]}
           radius={AREA_RADIUS_M}
-          pathOptions={{ color: style.color, fillColor: style.color, fillOpacity: 0.18, weight: 2 }}
+          pathOptions={{ color: style.ink, fillColor: style.ink, fillOpacity: 0.18, weight: 2 }}
         />
       ) : (
         <Marker position={[latitude, longitude]} icon={icon} keyboard={false} />

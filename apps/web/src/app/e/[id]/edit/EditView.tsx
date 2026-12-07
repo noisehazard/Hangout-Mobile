@@ -35,12 +35,9 @@ export function toEventInput(e: EventDetail): EventInput {
   };
 }
 
-function State({ emoji, title, children }: { emoji: string; title: string; children?: React.ReactNode }) {
+function State({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="event-state">
-      <span className="event-state-emoji" aria-hidden="true">
-        {emoji}
-      </span>
       <p className="event-state-title">{title}</p>
       {children}
     </div>
@@ -68,10 +65,10 @@ function EditLoaded({ id }: { id: string }) {
   }, [id, attempt]);
 
   if (!loaded || loaded.key !== attempt) return <FormSkeleton label="Loading hangout" />;
-  if ('gone' in loaded) return <State emoji="🔒" title={GONE} />;
+  if ('gone' in loaded) return <State title={GONE} />;
   if ('error' in loaded) {
     return (
-      <State emoji="⚠️" title={loaded.error}>
+      <State title={loaded.error}>
         <button type="button" className="btn" onClick={() => setAttempt((a) => a + 1)}>
           Retry
         </button>
@@ -80,7 +77,7 @@ function EditLoaded({ id }: { id: string }) {
   }
   if (!loaded.event.isHost) {
     return (
-      <State emoji="✋" title={NOT_YOURS}>
+      <State title={NOT_YOURS}>
         <Link href={`/e/${id}`} className="btn">
           Back to the hangout
         </Link>

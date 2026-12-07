@@ -448,7 +448,7 @@ describe('HangoutView friends', () => {
   it('says friends going before it starts and here while live', async () => {
     signedInAs(ME);
     await open({ friendsGoing: 2 });
-    expect(screen.getAllByText(/👥 2 friends going/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/2 friends going/).length).toBeGreaterThan(0);
   });
 
   it('says friends here while live', async () => {
@@ -459,13 +459,13 @@ describe('HangoutView friends', () => {
       startsAt: new Date(now - 3_600_000).toISOString(),
       endsAt: new Date(now + 3_600_000).toISOString(),
     });
-    expect(screen.getAllByText(/👥 1 friend here/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1 friend here/).length).toBeGreaterThan(0);
   });
 
   it('labels a private hangout Close friends', async () => {
     signedInAs(ME);
     await open({ visibility: 'private' });
-    expect(screen.getByText('🔒 Close friends')).toBeInTheDocument();
+    expect(screen.getByText('Close friends')).toBeInTheDocument();
   });
 
   it('invite button hidden for a non-host on a private hangout, shown for the host and on friends-only', async () => {

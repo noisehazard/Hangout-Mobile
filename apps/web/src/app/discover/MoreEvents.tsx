@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { whenLabel } from '@/lib/event-time';
 import { DEFAULT_CENTER, distanceKm, type LatLng } from '@/lib/geo';
 import { api } from '@/lib/api';
-import { vibeStyle } from '@/lib/vibe-style';
+import { VibeStamp } from '@/components/VibeStamp';
 
 import type { Filters } from './SearchPill';
 
@@ -59,15 +59,13 @@ export function MoreEvents({ center, filters }: { center: LatLng; filters: Filte
       <p className="more-events-sub">Listed elsewhere, not on the map yet. Tickets and details on the original page.</p>
       <ul className="more-events-list">
         {visible.map((l) => {
-          const style = vibeStyle(l.vibe);
           return (
             <li key={l.id}>
               <a className="more-event" href={l.url} target="_blank" rel="noopener noreferrer">
-                <span className="more-event-emoji" style={{ ['--vibe' as string]: style.color }} aria-hidden="true">
-                  {style.emoji}
-                </span>
                 <span className="more-event-body">
                   <span className="more-event-meta">
+                    {l.vibe && <VibeStamp vibe={l.vibe} />}
+                    {l.vibe && <VibeStamp vibe={l.vibe} />}
                     <span className="more-event-when">{whenLabel(l.startsAt, l.endsAt)}</span>
                     <span className="more-event-source" data-testid="source-tag">
                       From {l.source} ↗

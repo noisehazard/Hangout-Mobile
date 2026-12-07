@@ -6,11 +6,10 @@
 .hangout-hero {
   position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
   aspect-ratio: 16 / 9; max-height: 480px; width: 100%;
-  background: color-mix(in srgb, var(--vibe, var(--color-accent)) 22%, var(--color-bg));
+  background: var(--vibe, var(--color-bg-element));
 }
 @media (min-width: 768px) { .hangout-hero { border-radius: 20px; aspect-ratio: 21 / 9; } }
 .hangout-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.hangout-hero-emoji { font-size: clamp(4rem, 12vw, 7rem); }
 .hangout-badge {
   position: absolute; top: 16px; left: 16px; display: inline-flex; align-items: center; gap: 6px;
   padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.95); color: var(--color-text);
@@ -25,10 +24,6 @@
 
 .hangout-title { font-size: clamp(1.5rem, 3.5vw, 2rem); line-height: 1.2; margin: 0 0 var(--space-sm); }
 .hangout-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); color: var(--color-text-muted); margin: 0 0 var(--space-sm); }
-.hangout-vibe {
-  padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 0.875rem;
-  color: var(--vibe); background: color-mix(in srgb, var(--vibe) 12%, var(--color-bg));
-}
 .hangout-private, .hangout-business { margin: 0 0 var(--space-sm); font-weight: 600; }
 .hangout-business { color: var(--color-success); }
 .hangout-source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin: 0 0 var(--space-sm); }
@@ -52,7 +47,7 @@
 .hangout-pin {
   position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center;
   width: 40px; height: 40px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: var(--vibe);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); font-size: 18px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
 .hangout-host {
@@ -85,7 +80,6 @@
 .hangout-error { font-size: 0.9375rem; }
 
 .hangout-state { max-width: 480px; margin: 0 auto; padding: 72px var(--space-md); text-align: center; }
-.hangout-state-emoji { display: block; font-size: 2.5rem; margin-bottom: var(--space-sm); }
 .hangout-state-title { margin: 0 0 var(--space-sm); font-size: 1.0625rem; font-weight: 600; }
 .hangout-skeleton-line { height: 18px; margin-top: 12px; border-radius: 6px; background: var(--color-bg-element); }
 .hangout-skeleton-short { width: 55%; }

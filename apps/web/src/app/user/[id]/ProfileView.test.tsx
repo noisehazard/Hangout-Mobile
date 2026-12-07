@@ -148,7 +148,7 @@ describe('ProfileView', () => {
     api.getProfile.mockResolvedValue(profile({ relationship: 'friends' }));
     await user.click(accept);
     expect(api.acceptFriendRequest).toHaveBeenCalledWith('r1');
-    expect(await screen.findByText('Friends ✓')).toBeInTheDocument();
+    expect(await screen.findByText('Friends')).toBeInTheDocument();
   });
 
   it('incoming: Decline uses the request id', async () => {
@@ -160,12 +160,12 @@ describe('ProfileView', () => {
     expect(api.declineFriendRequest).toHaveBeenCalledWith('r1');
   });
 
-  it('friends: Friends ✓ and Remove friend after confirm', async () => {
+  it('friends: Friends and Remove friend after confirm', async () => {
     const user = userEvent.setup();
     api.getProfile.mockResolvedValue(profile({ relationship: 'friends' }));
     api.removeFriend.mockResolvedValue(undefined);
     render(<ProfileView id={ID} />);
-    expect(await screen.findByText('Friends ✓')).toBeInTheDocument();
+    expect(await screen.findByText('Friends')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove friend' }));
     expect(window.confirm).toHaveBeenCalledWith('Remove @ana from your friends?');
     expect(api.removeFriend).toHaveBeenCalledWith(ID);

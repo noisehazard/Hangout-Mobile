@@ -72,9 +72,9 @@ export default function LocationPicker({ value, onChange, vibe }: Props) {
       L.divIcon({
         className: 'picker-pin-anchor',
         iconSize: [0, 0],
-        html: `<div class="picker-pin" style="--vibe:${style.color}"><span>${style.emoji}</span></div>`,
+        html: `<div class="picker-pin" style="--vibe:${style.ink}"><span></span></div>`,
       }),
-    [style.color, style.emoji],
+    [style.ink],
   );
 
   /** Moves the pin and fills the address from a reverse lookup; a later move cancels an earlier lookup. */
@@ -189,7 +189,7 @@ export default function LocationPicker({ value, onChange, vibe }: Props) {
           <FlyTo lat={value.latitude} lng={value.longitude} flyKey={flyKey} />
         </MapContainer>
         <button type="button" className="picker-locate" onClick={locate} disabled={locating}>
-          <span aria-hidden="true">📍</span> {locating ? 'Finding you…' : 'Use my location'}
+          {locating ? 'Finding you…' : 'Use my location'}
         </button>
       </div>
 
@@ -197,7 +197,7 @@ export default function LocationPicker({ value, onChange, vibe }: Props) {
         {lookingUp ? (
           <span className="muted">Finding the address…</span>
         ) : value.locationName ? (
-          <>📍 {value.locationName}</>
+          <>{value.locationName}</>
         ) : (
           <span className="muted">Drag the pin or tap the map to set the spot.</span>
         )}

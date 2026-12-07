@@ -7,15 +7,14 @@
 
 .event-form { display: flex; flex-direction: column; gap: var(--space-lg); }
 
-/* Photo hero: the photo, or the vibe colour with its emoji, like the hangout page's hero. */
+/* Photo hero: the photo, or the vibe tint, like the hangout page's hero. */
 .form-photo {
   position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
   aspect-ratio: 16 / 9; max-height: 340px; width: 100%; border-radius: 20px;
-  background: color-mix(in srgb, var(--vibe, var(--color-accent)) 22%, var(--color-bg));
+  background: var(--vibe, var(--color-bg-element));
   transition: background 0.2s ease;
 }
 .form-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.form-photo-emoji { font-size: clamp(3.5rem, 10vw, 5.5rem); }
 .form-photo-busy {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.4); color: #fff; font-weight: 700;
@@ -113,14 +112,12 @@
   width: 40px; height: 40px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg); background: var(--vibe); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); cursor: grab;
 }
-.picker-pin span { transform: rotate(45deg); font-size: 18px; }
 .picker-place { margin: var(--space-sm) 0 0; font-weight: 600; }
 .picker-attribution { margin: 4px 0 0; font-size: 0.75rem; color: var(--color-text-muted); }
 .picker-attribution a { color: inherit; }
 
 /* Page states (loading, signed out, not yours) */
 .event-state { max-width: 480px; margin: 0 auto; padding: 72px var(--space-md); text-align: center; }
-.event-state-emoji { display: block; font-size: 2.5rem; margin-bottom: var(--space-sm); }
 .event-state-title { margin: 0 0 var(--space-md); font-size: 1.0625rem; font-weight: 600; }
 .event-skeleton { animation: form-pulse 1.4s ease-in-out infinite; }
 .event-skeleton-block { height: 220px; border-radius: 20px; background: var(--color-bg-element); }

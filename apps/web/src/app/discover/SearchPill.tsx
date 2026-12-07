@@ -4,7 +4,6 @@ import { type TimeWindow, type Vibe, VIBES } from '@hangout/shared';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 import { type PlaceResult, searchPlaces } from '@/lib/geocode';
-import { vibeStyle } from '@/lib/vibe-style';
 
 export type Filters = { window: TimeWindow; vibe: Vibe | null };
 
@@ -71,7 +70,7 @@ function PlaceSearch({ onPlace, onLocate, locating }: Pick<Props, 'onPlace' | 'o
         </button>
       </form>
       <button type="button" className="search-option search-option-row" onClick={onLocate} disabled={locating}>
-        <span aria-hidden="true">📍</span> {locating ? 'Finding you…' : 'Use my current location'}
+        {locating ? 'Finding you…' : 'Use my current location'}
       </button>
       {state.status === 'searching' && <p className="search-hint">Searching…</p>}
       {state.status === 'error' && (
@@ -88,7 +87,6 @@ function PlaceSearch({ onPlace, onLocate, locating }: Pick<Props, 'onPlace' | 'o
             className="search-option search-option-row"
             onClick={() => onPlace(p)}
           >
-            <span aria-hidden="true">🗺️</span>
             <span className="search-place">
               <strong>{p.shortName}</strong>
               <small>{p.name}</small>
@@ -123,7 +121,7 @@ export function SearchPill({ placeLabel, value, onChange, onPlace, onLocate, loc
   }, [panel]);
 
   const toggle = (p: Exclude<Panel, null>) => setPanel((cur) => (cur === p ? null : p));
-  const vibeLabel = value.vibe ? `${vibeStyle(value.vibe).emoji} ${value.vibe}` : 'Any vibe';
+  const vibeLabel = value.vibe ? value.vibe : 'Any vibe';
 
   const segment = (p: Exclude<Panel, null>, label: string, text: string) => (
     <button
@@ -199,7 +197,7 @@ export function SearchPill({ placeLabel, value, onChange, onPlace, onLocate, loc
                   setPanel(null);
                 }}
               >
-                ✨ Any vibe
+                Any vibe
               </button>
               {VIBES.map((v) => (
                 <button
@@ -212,7 +210,7 @@ export function SearchPill({ placeLabel, value, onChange, onPlace, onLocate, loc
                     setPanel(null);
                   }}
                 >
-                  <span aria-hidden="true">{vibeStyle(v).emoji}</span> {v}
+                  {v}
                 </button>
               ))}
             </div>

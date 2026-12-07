@@ -237,9 +237,6 @@ export function DiscoverView() {
           </div>
         ) : !firstLoad && events.length === 0 ? (
           <div className="discover-state">
-            <span className="discover-state-emoji" aria-hidden="true">
-              🗺️
-            </span>
             <p className="discover-state-title">No hangouts here yet.</p>
             <p className="discover-state-text">Move the map, pick another time, or start one yourself.</p>
             <button type="button" className="btn btn-small" onClick={createOne}>
@@ -306,13 +303,9 @@ export function DiscoverView() {
           }}
         >
           {mapOpen ? (
-            <>
-              <span aria-hidden="true">☰</span> List
-            </>
+            'List'
           ) : (
-            <>
-              <span aria-hidden="true">🗺️</span> Map
-            </>
+            'Map'
           )}
         </button>
       )}

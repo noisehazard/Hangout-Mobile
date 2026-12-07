@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 
 import { isLive } from '@/lib/event-time';
+import { VibeStamp } from '@/components/VibeStamp';
 import { vibeStyle } from '@/lib/vibe-style';
 
 import { EventWhen, useHydrated } from './EventWhen';
@@ -16,20 +17,16 @@ const HangoutMap = dynamic(() => import('./HangoutMap'), {
 
 type HeroEvent = Pick<PublicEventDetail, 'photoUrl' | 'vibe' | 'startsAt' | 'endsAt' | 'business'>;
 
-/** The big photo, or the vibe's colour and emoji when there is none. */
+/** The big photo, or the vibe's tint when there is none. */
 export function Hero({ event }: { event: HeroEvent }) {
   const style = vibeStyle(event.vibe);
   const hydrated = useHydrated();
   return (
-    <div className="hangout-hero" style={{ ['--vibe' as string]: style.color }}>
+    <div className="hangout-hero" style={{ ['--vibe' as string]: style.tint }}>
       {event.photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- user photo from Storage, size unknown
         <img src={event.photoUrl} alt="" />
-      ) : (
-        <span className="hangout-hero-emoji" aria-hidden="true">
-          {style.emoji}
-        </span>
-      )}
+      ) : null}
       {hydrated && isLive(event.startsAt, event.endsAt) && (
         <span className="hangout-badge">
           <span className="hangout-live-dot" aria-hidden="true" />
@@ -56,13 +53,10 @@ export function SourceLine({ source }: { source: EventSource }) {
 }
 
 export function VibeLine({ event }: { event: Pick<PublicEventDetail, 'vibe' | 'startsAt' | 'endsAt'> }) {
-  const style = vibeStyle(event.vibe);
   return (
     <p className="hangout-meta">
       {event.vibe && (
-        <span className="hangout-vibe" style={{ ['--vibe' as string]: style.color }}>
-          {style.emoji} {event.vibe}
-        </span>
+        <VibeStamp vibe={event.vibe} />
       )}
       <span>
         <EventWhen startsAt={event.startsAt} endsAt={event.endsAt} range />
@@ -114,7 +108,7 @@ export function PublicHangout({ event, onJoin, joining, loadingSignedIn = false,
         <div className="hangout-main">
           <h1 className="hangout-title">{event.title}</h1>
           <VibeLine event={event} />
-          {event.business?.verified && <p className="hangout-business">✔ Hosted by {event.business.name}</p>}
+          {event.business?.verified && <p className="hangout-business">Hosted by {event.business.name}</p>}
           <SourceLine source={event.source} />
 
           {event.description && (
