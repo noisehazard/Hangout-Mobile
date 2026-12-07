@@ -101,6 +101,15 @@ describe('HangoutView signed out', () => {
     expect(api.getEvent).not.toHaveBeenCalled();
   });
 
+  it('shows the typeset flyer in the hero when there is no photo', () => {
+    const { container } = render(
+      <HangoutView id={ID} k={undefined} initial={{ ...pub, startsAt: '2026-12-12T17:30:00Z', endsAt: '2026-12-12T20:00:00Z' }} />,
+    );
+    const hero = container.querySelector('.hangout-hero') as HTMLElement;
+    expect(within(hero).getByText('Sat')).toBeInTheDocument();
+    expect(within(hero).getByText('19:30')).toBeInTheDocument();
+  });
+
   it('tags an imported hangout and links to the original listing in a new tab', () => {
     render(
       <HangoutView

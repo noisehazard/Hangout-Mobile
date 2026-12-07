@@ -22,6 +22,7 @@ describe('design tokens', () => {
     expect(contrast('#ffffff', t['color-accent-strong'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t['color-accent-strong'], t['color-bg'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t['color-border-strong'], t['color-card'])).toBeGreaterThanOrEqual(3);
+    expect(contrast(t['color-border-strong'], t['color-bg'])).toBeGreaterThanOrEqual(3);
     expect(contrast(t['color-text'], t['color-card'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t['color-accent-strong'], t['color-card'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(t['color-success'], t['color-card'])).toBeGreaterThanOrEqual(4.5);

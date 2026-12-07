@@ -130,15 +130,6 @@
 .discover-card-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .discover-card[data-highlighted] { border-color: var(--color-text); box-shadow: 0 0 0 2px var(--color-text); }
 
-/* The flyer stands in for a photo: weekday over time in the vibe's ink on its tint. */
-.flyer {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; min-width: 0;
-  padding: var(--space-sm); box-sizing: border-box; text-align: center; color: var(--vibe-ink, var(--color-text));
-  overflow-wrap: anywhere;
-}
-.flyer-day { font-family: var(--font-head), serif; font-size: var(--text-2xl); font-weight: 700; line-height: 1.1; }
-.flyer-time { font-size: var(--text-lg); font-weight: 600; line-height: 1.2; }
-
 .discover-badge {
   position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 16px);
   padding: 2px 8px; border-radius: 4px; background: var(--color-card); color: var(--color-text);

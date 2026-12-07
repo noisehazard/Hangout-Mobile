@@ -308,7 +308,7 @@ function FriendsPage() {
                     }
                     onClick={() => void star(f)}
                   >
-                    <span aria-hidden="true">{f.closeFriend ? 'Close' : 'Add'}</span>
+                    <span aria-hidden="true">{f.closeFriend ? 'Close friend' : 'Make close friend'}</span>
                   </button>
                   <button type="button" className="btn-ghost" onClick={() => remove(f)}>
                     Remove
