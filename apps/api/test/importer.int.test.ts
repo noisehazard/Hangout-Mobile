@@ -224,11 +224,20 @@ describe('event importer (local Supabase)', () => {
     expect(await importEvent({ source: UNTRUSTED, id: 'pending', organiser: null, theme: 'Music' })).toBe('unchanged');
   });
 
-  it('organiser null (afisha) → description "Listed on afisha.md. Details and tickets: <url>"', async () => {
-    const url = 'https://afisha.md/ro/event/123';
-    expect(await importEvent({ id: 'afisha-copy', organiser: null, url, theme: 'Chill' })).toBe('created');
-    const e = await event((await row(TRUSTED, 'afisha-copy'))?.event_id);
-    expect(e?.description).toBe(`Listed on afisha.md. Details and tickets: ${url}`);
+  it('organiser null → description "Listed on <source label>. Details and tickets: <url>" (the id without a label)', async () => {
+    const url = 'https://iticket.md/event/123';
+    await su.query('update public.import_sources set label = $2 where id = $1', [TRUSTED, 'iticket.md']);
+    try {
+      expect(await importEvent({ id: 'listed-copy', organiser: null, url, theme: 'Chill' })).toBe('created');
+    } finally {
+      await su.query('update public.import_sources set label = null where id = $1', [TRUSTED]);
+    }
+    const e = await event((await row(TRUSTED, 'listed-copy'))?.event_id);
+    expect(e?.description).toBe(`Listed on iticket.md. Details and tickets: ${url}`);
+
+    expect(await importEvent({ id: 'unlabelled-copy', organiser: null, url, theme: 'Chill' })).toBe('created');
+    const e2 = await event((await row(TRUSTED, 'unlabelled-copy'))?.event_id);
+    expect(e2?.description).toBe(`Listed on ${TRUSTED}. Details and tickets: ${url}`);
   });
 
   it('starts in 15 days → skipped; already ended → skipped', async () => {
@@ -270,14 +279,14 @@ describe('event importer (local Supabase)', () => {
     expect((await row(TRUSTED, 'deleted'))?.event_id).toBeNull();
   });
 
-  it('cap: with 60 published imported events, a new trusted one → pending', async () => {
+  it('cap: with 150 published imported events, a new trusted one → pending', async () => {
     // Fillers belong to the trusted test source (afterAll removes them) and sit at 0,0, far from
     // any area another suite looks at. They are removed right after this test too.
     const { rows: live } = await su.query<{ n: number }>(
       `select count(*)::int as n from public.imported_events
         where status = 'published' and event_id is not null and ends_at > now()`,
     );
-    const fill = Math.max(0, 60 - live[0].n);
+    const fill = Math.max(0, 150 - live[0].n);
     const removeFillers = () =>
       su.query(
         `with gone as (delete from public.imported_events

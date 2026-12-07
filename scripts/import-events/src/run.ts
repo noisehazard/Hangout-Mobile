@@ -11,10 +11,20 @@ import {
 } from './afisha.js';
 import type { ImportEventInput, ImporterDb, ImportSource, ListEventInput } from './db.js';
 import type { LatLng } from './geo.js';
-import { withinChisinau } from './geo.js';
+import { distanceKm, withinChisinau } from './geo.js';
 import type { Fetcher } from './http.js';
 import { parseIcs } from './ics.js';
 import { cleanTitle, normaliseKey } from './text.js';
+import {
+  festCategory,
+  festLinks,
+  iticketLinks,
+  ITICKET_LIST_PATHS,
+  MAX_DURATION_MS,
+  MAX_TICKET_PAGES,
+  sameShow,
+  ticketId,
+} from './tickets.js';
 import { venueKey } from './venues.js';
 import { vibeFor } from './vibe.js';
 
@@ -80,6 +90,8 @@ interface Collected {
   listings: Listing[];
   /** Venues (label by key) that kept an event off the map because they have no coordinates. */
   unplaced: Map<string, { label: string | null; events: number }>;
+  /** Some list pages couldn't be read, so `seen` may be incomplete: import, but remove nothing. */
+  partial?: boolean;
 }
 
 async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collected | null> {
@@ -230,21 +242,186 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
   };
 }
 
-async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSummary> {
-  const s = emptySummary();
+/** A site's end more than 12 hours after the start (a day, a month) is a placeholder: unknown. */
+function plausibleEnd(start: Date, end: Date | null): Date | null {
+  const e = validEnd(start, end);
+  return e && e.getTime() - start.getTime() <= MAX_DURATION_MS ? e : null;
+}
+
+/**
+ * fest.md gives permanent exhibitions and open-ended courses the moment the page was loaded as
+ * their start, seconds and all. A start with seconds that falls inside this run (from its start to
+ * an hour after, longer than any run) is that placeholder, not a date anyone chose.
+ */
+function isFetchTimePlaceholder(runStart: Date, start: Date): boolean {
+  const offset = start.getTime() - runStart.getTime();
+  return start.getUTCSeconds() !== 0 && offset >= -60_000 && offset <= 60 * 60_000;
+}
+
+/**
+ * iticket.md and fest.md: read the list pages, then each event page's schema.org event. The site's
+ * own venue point is used when it lies within 25 km of Chișinău, unless the venue book (Daniel's
+ * set_venue or the OpenStreetMap matcher) places the venue more than 1 km away, in which case the
+ * book wins. With neither, the event waits like an unplaced afisha one (no list for these sites).
+ */
+async function collectTickets(source: ImportSource, kind: 'iticket' | 'fest', deps: RunDeps): Promise<Collected | null> {
+  const listUrls =
+    kind === 'iticket' ? ITICKET_LIST_PATHS.map((p) => `${source.url.replace(/\/$/, '')}/${p}`) : [source.url];
+  const pages = new Map<string, { url: string; category: string | null }>();
+  let listsRead = 0;
+  let partial = false;
+  for (const listUrl of listUrls) {
+    let html: string | null;
+    try {
+      html = await deps.fetcher.get(listUrl);
+    } catch (err) {
+      deps.log(`[${source.id}] list ${listUrl} failed (${(err as Error).message}); nothing will be removed this run`);
+      partial = true;
+      continue;
+    }
+    if (html === null) {
+      partial = true;
+      continue;
+    }
+    listsRead++;
+    const category = kind === 'iticket' ? listUrl.split('/').pop()! : null;
+    for (const url of kind === 'iticket' ? iticketLinks(html) : festLinks(html)) {
+      const id = ticketId(kind, url);
+      if (id && !pages.has(id)) pages.set(id, { url, category: kind === 'fest' ? festCategory(url) : category });
+    }
+  }
+  if (listsRead === 0) return null;
+
+  const ruledOut = new Set<string>();
+  const candidates: Candidate[] = [];
+  const unplaced = new Map<string, { label: string | null; events: number }>();
+  let tried = 0;
+  let pagesFetched = 0;
+  for (const [id, { url: pageUrl, category }] of pages) {
+    if (tried >= MAX_TICKET_PAGES) break;
+    tried++;
+    let html: string | null;
+    try {
+      html = await deps.fetcher.get(pageUrl);
+    } catch (err) {
+      deps.log(`[${source.id}] ${id}: page fetch failed (${(err as Error).message})`);
+      continue;
+    }
+    if (html === null) continue;
+    pagesFetched++;
+    const ev = parseAfishaEvent(html);
+    if (!ev) {
+      deps.log(`[${source.id}] ${id}: no event data on the page`);
+      continue;
+    }
+    if (isFetchTimePlaceholder(deps.now, ev.start)) {
+      deps.log(`[${source.id}] ${id}: the page gives the time it was loaded as the start (no real date), not imported`);
+      ruledOut.add(id);
+      continue;
+    }
+    const end = plausibleEnd(ev.start, ev.end);
+    if (ev.cancelled || !inWindow(deps.now, ev.start, end)) {
+      ruledOut.add(id);
+      continue;
+    }
+    const otherTown = inChisinauLocality(ev.locality) ? namesOtherTown(ev.name, ev.venue, ev.street) : ev.locality;
+    if (otherTown || isOnline(ev.venue, ev.street)) {
+      deps.log(`[${source.id}] ${id}: ${otherTown ? `in ${otherTown}` : 'online'}, not imported`);
+      ruledOut.add(id);
+      continue;
+    }
+    const site = ev.lat != null && ev.lng != null && withinChisinau(ev.lat, ev.lng) ? { lat: ev.lat, lng: ev.lng } : null;
+    const book = await deps.venues.locate(ev.venue, ev.street);
+    let point = site ?? book;
+    if (site && book) {
+      const km = distanceKm(site, book);
+      if (km > 1) {
+        deps.log(`[${source.id}] ${id}: the site's point is ${km.toFixed(1)} km from the venue book's for "${ev.venue}"; using the venue book`);
+        point = book;
+      }
+    }
+    if (!point) {
+      const v = venueKey(ev.venue, ev.street);
+      const k = v?.key ?? '';
+      const entry = unplaced.get(k) ?? { label: v?.label ?? null, events: 0 };
+      entry.events++;
+      unplaced.set(k, entry);
+      continue;
+    }
+    candidates.push({
+      externalId: id,
+      title: cleanTitle(stripTrailingDate(ev.name)),
+      organiser: null,
+      url: ev.url?.startsWith('https://') ? ev.url : pageUrl,
+      theme: vibeFor({ kind, default_theme: source.default_theme }, category, ev.type),
+      lat: point.lat,
+      lng: point.lng,
+      locationName: venueName(ev.venue),
+      startsAt: ev.start,
+      endsAt: end,
+    });
+  }
+  return {
+    seen: [...pages.keys()].filter((id) => !ruledOut.has(id)),
+    feedSize: pages.size,
+    pagesFetched,
+    candidates,
+    listings: [],
+    unplaced,
+    partial,
+  };
+}
+
+type Collection = { collected: Collected } | { failed: true };
+
+async function collectSource(source: ImportSource, deps: RunDeps): Promise<Collection> {
   let collected: Collected | null;
   try {
     if (source.kind === 'luma_ics') collected = await collectLuma(source, deps);
     else if (source.kind === 'afisha') collected = await collectAfisha(source, deps);
+    else if (source.kind === 'iticket' || source.kind === 'fest') collected = await collectTickets(source, source.kind, deps);
     else throw new Error(`unknown source kind "${source.kind}"`);
   } catch (err) {
     deps.log(`[${source.id}] failed: ${(err as Error).message}`);
-    return { ...s, failed: true };
+    return { failed: true };
   }
   if (collected === null) {
     deps.log(`[${source.id}] failed: the list URL is disallowed by robots.txt`);
-    return { ...s, failed: true };
+    return { failed: true };
   }
+  return { collected };
+}
+
+/**
+ * One hangout per show: a candidate that is the same show as one an earlier source (in the order
+ * PREFERENCE: Luma, afisha, iticket, fest.md) already offers is dropped, and its
+ * id leaves `seen`, so a copy imported on an earlier day is removed.
+ */
+function mergeAcrossSources(results: { source: ImportSource; c: Collection }[], log: (line: string) => void): void {
+  const kept: { sourceId: string; c: Candidate }[] = [];
+  for (const { source, c } of results) {
+    if (!('collected' in c)) continue;
+    const mine: Candidate[] = [];
+    const dropped = new Set<string>();
+    for (const cand of c.collected.candidates) {
+      const twin = kept.find((k) => sameShow(k.c, cand));
+      if (twin) {
+        log(`[${source.id}] ${cand.externalId}: same show as ${twin.sourceId}'s "${twin.c.title}", not imported`);
+        dropped.add(cand.externalId);
+      } else {
+        mine.push(cand);
+      }
+    }
+    c.collected.candidates = mine;
+    c.collected.seen = c.collected.seen.filter((id) => !dropped.has(id));
+    for (const cand of mine) kept.push({ sourceId: source.id, c: cand });
+  }
+}
+
+async function runSource(source: ImportSource, collection: Collection, deps: RunDeps): Promise<SourceSummary> {
+  const s = emptySummary();
+  if (!('collected' in collection)) return { ...s, failed: true };
+  const { collected } = collection;
 
   s.seen = collected.seen.length;
   for (const [key, u] of collected.unplaced) {
@@ -298,7 +475,9 @@ async function runSource(source: ImportSource, deps: RunDeps): Promise<SourceSum
 
   // Whenever the list was read: the DB function does nothing for an empty feed, and
   // otherwise removes what is no longer listed, even when seen is empty.
-  if (!deps.dryRun) {
+  if (collected.partial) {
+    deps.log(`[${source.id}] some list pages failed: nothing removed this run`);
+  } else if (!deps.dryRun) {
     try {
       s.removed = await deps.db.finishRun(source.id, collected.seen, collected.feedSize);
     } catch (err) {
@@ -314,11 +493,22 @@ export function exitCodeFor(summary: RunSummary): number {
   return Object.values(summary.perSource).some((r) => r.failed) ? 1 : 0;
 }
 
+/** Which copy of a show wins when sites overlap: organisers' calendars, then afisha, iticket, fest.md. */
+const PREFERENCE = ['luma_ics', 'afisha', 'iticket', 'fest'];
+
+function preferred(sources: ImportSource[]): ImportSource[] {
+  const rank = (k: string) => (PREFERENCE.includes(k) ? PREFERENCE.indexOf(k) : PREFERENCE.length);
+  return [...sources].sort((a, b) => rank(a.kind) - rank(b.kind));
+}
+
 export async function runImport(deps: RunDeps): Promise<RunSummary> {
   const perSource: Record<string, SourceSummary> = {};
-  for (const source of await deps.db.sources()) {
+  const results: { source: ImportSource; c: Collection }[] = [];
+  for (const source of preferred(await deps.db.sources())) {
     deps.log(`[${source.id}] ${source.kind} ${source.url}`);
-    perSource[source.id] = await runSource(source, deps);
+    results.push({ source, c: await collectSource(source, deps) });
   }
+  mergeAcrossSources(results, deps.log);
+  for (const { source, c } of results) perSource[source.id] = await runSource(source, c, deps);
   return { perSource };
 }

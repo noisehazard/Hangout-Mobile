@@ -542,7 +542,7 @@ section 4 to that run.
   3. **Moderating imports.** Easiest: sign in on the website with your admin
      account and open `/admin` (also linked from `/you`): approve or reject each
      waiting event there. Or in the SQL editor, as the owner:
-     Since 0037 afisha publishes automatically; only events over the 60-live-hangout
+     Since 0037 afisha publishes automatically; only events over the 150-live-hangout (60 before 0038)
      cap (or from a source marked untrusted) wait as `pending`:
 
      ```sql

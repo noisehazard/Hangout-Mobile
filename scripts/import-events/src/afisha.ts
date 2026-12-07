@@ -1,7 +1,10 @@
 import { normaliseKey } from './text.js';
 import { zonedToUtc } from './tz.js';
 
+/** The schema.org Event on an event page (afisha.md, iticket.md and fest.md all publish one). */
 export interface AfishaEvent {
+  /** The schema.org type: Event, MusicEvent, TheaterEvent… */
+  type: string;
   name: string;
   start: Date;
   end: Date | null;
@@ -12,6 +15,9 @@ export interface AfishaEvent {
   organiser: string | null;
   url: string | null;
   cancelled: boolean;
+  /** The venue's coordinates as the page gives them (geo.latitude/longitude), unchecked. */
+  lat: number | null;
+  lng: number | null;
 }
 
 /** `YYYY-MM-DDTHH:mm[:ss]` with no offset, read as Europe/Chisinau wall-clock time. */
@@ -61,11 +67,16 @@ function findEvent(node: unknown): Json | null {
   }
   if (node && typeof node === 'object') {
     const o = node as Json;
-    const t = o['@type'];
-    if (t === 'Event' || (Array.isArray(t) && t.includes('Event'))) return o;
+    const types: unknown[] = Array.isArray(o['@type']) ? o['@type'] : [o['@type']];
+    if (types.some((t) => typeof t === 'string' && /(Event|Festival)$/.test(t))) return o;
     if (o['@graph']) return findEvent(o['@graph']);
   }
   return null;
+}
+
+function num(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
 }
 
 function parseDate(v: unknown): Date | null {
@@ -102,7 +113,9 @@ export function parseAfishaEvent(html: string): AfishaEvent | null {
   const orgName = str(typeof org === 'string' ? org : org?.name);
   const canonical = /<link[^>]*rel="canonical"[^>]*>/i.exec(html)?.[0];
 
+  const types: unknown[] = Array.isArray(ev['@type']) ? ev['@type'] : [ev['@type']];
   return {
+    type: (types.find((t) => typeof t === 'string') as string | undefined) ?? 'Event',
     name,
     start,
     end: parseDate(ev.endDate),
@@ -112,6 +125,8 @@ export function parseAfishaEvent(html: string): AfishaEvent | null {
     organiser: orgName && orgName.toLowerCase() !== 'afisha.md' ? orgName : null,
     url: canonical ? (/href="([^"]+)"/i.exec(canonical)?.[1] ?? null) : null,
     cancelled: /EventCancelled|EventPostponed/.test(str(ev.eventStatus) ?? ''),
+    lat: num(loc?.geo?.latitude),
+    lng: num(loc?.geo?.longitude),
   };
 }
 
