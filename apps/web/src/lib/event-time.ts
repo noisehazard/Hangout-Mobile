@@ -65,3 +65,16 @@ export function absoluteWhen(iso: string, timeZone: string = SITE_TIME_ZONE): st
   const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? '';
   return `${get('weekday')} ${get('day')} ${get('month')}, ${get('hour')}:${get('minute')}`;
 }
+
+/** The big weekday and the 24-hour time for a card's flyer, in `timeZone` like `absoluteWhen`. */
+export function flyerParts(iso: string, timeZone: string = SITE_TIME_ZONE): { day: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(iso));
+  const get = (t: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === t)?.value ?? '';
+  return { day: get('weekday'), time: `${get('hour')}:${get('minute')}` };
+}

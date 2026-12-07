@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { absoluteWhen, pinTimeLabel, whenLabel, whenRange } from './event-time';
+import { absoluteWhen, flyerParts, pinTimeLabel, whenLabel, whenRange } from './event-time';
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m); // November 2026; the 21st is a Saturday
 const iso = (d: Date) => d.toISOString();
@@ -44,5 +44,12 @@ describe('absoluteWhen', () => {
   it('formats a fixed date and time in the given zone (no relative words, safe for link previews)', () => {
     expect(absoluteWhen('2026-11-28T17:00:00.000Z', 'Europe/Chisinau')).toBe('Sat 28 Nov, 19:00');
     expect(absoluteWhen('2026-11-28T17:00:00.000Z', 'UTC')).toBe('Sat 28 Nov, 17:00');
+  });
+});
+
+describe('flyerParts', () => {
+  it('splits a start into a short weekday and a 24-hour time in the given zone', () => {
+    expect(flyerParts('2026-12-12T17:30:00Z')).toEqual({ day: 'Sat', time: '19:30' });
+    expect(flyerParts('2026-12-12T17:30:00Z', 'UTC')).toEqual({ day: 'Sat', time: '17:30' });
   });
 });

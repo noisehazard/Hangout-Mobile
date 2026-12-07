@@ -30,6 +30,15 @@ const signedIn: SignedInCard = {
 };
 
 describe('EventCard', () => {
+  it('shows a flyer with the weekday and time when there is no photo', () => {
+    const { container } = render(
+      <EventCard event={{ ...pub, photoUrl: null, startsAt: '2026-12-12T17:30:00Z', endsAt: '2026-12-12T20:00:00Z' }} center={null} />,
+    );
+    expect(screen.getByText('Sat')).toBeInTheDocument();
+    expect(screen.getByText('19:30')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+
   it('shows a public card with its distance and count and no people', () => {
     const { container } = render(<EventCard event={pub} center={{ lat: 47.0205, lng: 28.8638 }} />);
     expect(screen.getByText('Board games night')).toBeInTheDocument();

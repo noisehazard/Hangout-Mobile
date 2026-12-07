@@ -1,7 +1,7 @@
 import type { EventCard as SignedInCard, PublicEventCard } from '@hangout/shared';
 import Link from 'next/link';
 
-import { isLive, whenLabel } from '@/lib/event-time';
+import { flyerParts, isLive, whenLabel } from '@/lib/event-time';
 import { friendsLabel } from '@/lib/friends-label';
 import { distanceKm, formatDistance, type LatLng } from '@/lib/geo';
 import { VibeStamp } from '@/components/VibeStamp';
@@ -21,6 +21,7 @@ const hasHost = (e: PublicEventCard | SignedInCard): e is SignedInCard => 'host'
 
 export function EventCard({ event, center, highlighted = false, anchor = false, onHover }: Props) {
   const style = vibeStyle(event.vibe);
+  const flyer = event.photoUrl ? null : flyerParts(event.startsAt);
   const live = isLive(event.startsAt, event.endsAt);
   const distance = center ? formatDistance(distanceKm(center, { lat: event.latitude, lng: event.longitude })) : null;
   const signedIn = hasHost(event) ? event : null;
@@ -36,11 +37,16 @@ export function EventCard({ event, center, highlighted = false, anchor = false, 
       onMouseLeave={() => onHover?.(null)}
     >
       <Link href={`/e/${event.id}`} className="discover-card-link" onFocus={() => onHover?.(event.id)}>
-        <div className="discover-card-media" style={{ ['--vibe' as string]: style.tint }}>
+        <div className="discover-card-media" style={{ ['--vibe' as string]: style.tint, ['--vibe-ink' as string]: style.ink }}>
           {event.photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- user photo from Storage, size unknown
             <img src={event.photoUrl} alt="" loading="lazy" />
-          ) : null}
+          ) : (
+            <div className="flyer">
+              <span className="flyer-day">{flyer?.day}</span>
+              <span className="flyer-time">{flyer?.time}</span>
+            </div>
+          )}
           {live && (
             <span className="discover-badge discover-badge-live">
               <span className="live-dot" aria-hidden="true" />
