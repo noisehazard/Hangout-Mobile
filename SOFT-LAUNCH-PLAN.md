@@ -168,8 +168,8 @@ Follow `docs/soft-launch-supply-plan.md`. In short:
   comes. Never post a fake hangout.
 - **Imported events help, but don't replace yours.** Afisha and Luma events keep
   the map from looking empty, but people come back for hangouts with people they
-  know. Approve afisha ones in `/admin` daily; reject anything that isn't a real
-  outing.
+  know. They publish automatically (0037); glance at the map now and then and delete
+  anything that isn't a real outing.
 - **Weeks 5–8: turn guests into hosts.** Ask in person, once, and help them post
   their first one standing next to them.
 
