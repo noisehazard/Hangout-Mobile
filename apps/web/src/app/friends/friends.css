@@ -7,7 +7,7 @@
 .friends-section h2 { margin: 0 0 var(--space-sm); font-size: var(--text-lg); }
 .friends-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 
-.friends-filter { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: var(--radius-chip); overflow: hidden; padding: 2px; margin-bottom: var(--space-sm); }
+.friends-filter { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: var(--radius-chip); padding: 4px; margin-bottom: var(--space-sm); }
 .friends-filter button {
   padding: 8px var(--space-md); border: 0; border-radius: var(--radius-chip); background: none; font: inherit; font-weight: 600; color: var(--color-text); cursor: pointer;
 }
