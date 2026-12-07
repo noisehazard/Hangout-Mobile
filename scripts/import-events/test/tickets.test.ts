@@ -36,11 +36,15 @@ function page(o: {
   geo?: LatLng | null;
   status?: string;
   url?: string;
+  description?: string;
+  image?: string;
 }) {
   const ev = {
     '@context': 'https://schema.org',
     '@type': o.type ?? 'Event',
     name: o.name,
+    description: o.description,
+    image: o.image,
     startDate: o.start,
     endDate: o.end,
     eventStatus: o.status ?? 'https://schema.org/EventScheduled',
@@ -137,6 +141,8 @@ describe('runImport: iticket', () => {
         locationName: 'Teatrul Național Mihai Eminescu',
         startsAt: new Date('2026-12-11T16:00:00Z'),
         endsAt: null,
+        summary: null,
+        imageUrl: null,
       },
     ]);
     expect(db.finished).toEqual([{ sourceId: 'iticket', seen: ['adrian-ursu'], feedSize: 1 }]);
@@ -272,6 +278,38 @@ describe('the same show on several sites', () => {
       { sourceId: 'fest', seen: [], feedSize: 1 },
     ]);
     expect(logs.filter((l) => l.includes('same show as afisha'))).toHaveLength(2);
+  });
+
+  it("passes the page's description excerpt and image, and the kept copy borrows the picture it lacks", async () => {
+    const afishaEvent = 'https://afisha.md/events/concerte/100/candlelight';
+    const iticketUrl = 'https://iticket.md/event/candlelight';
+    const db = new FakeDb([{ ...AFISHA, trusted: true }, ITICKET]);
+    const { d } = deps(
+      db,
+      {
+        [AFISHA.url]: `<urlset><url><loc>${afishaEvent}</loc></url></urlset>`,
+        [afishaEvent]: page({
+          name: 'Candlelight',
+          start: '2026-12-12T18:00:00+02:00',
+          description: 'Un concert &icirc;n lumina lum&acirc;n&#259;rilor.',
+        }),
+        ...iticketRoutes({ concert: [iticketUrl] }),
+        [iticketUrl]: page({
+          name: 'Candlelight',
+          start: '2026-12-12T18:00:00+02:00',
+          description: 'Alt text',
+          image: 'https://files.iticket.md/events/1/a.jpg',
+        }),
+      },
+      { locate: async () => OPERA },
+    );
+    await runImport(d);
+    expect(db.imports).toHaveLength(1);
+    expect(db.imports[0]).toMatchObject({
+      sourceId: 'afisha',
+      summary: 'Un concert în lumina lumânărilor.',
+      imageUrl: 'https://files.iticket.md/events/1/a.jpg',
+    });
   });
 });
 

@@ -15,7 +15,7 @@ import {
 import { CHISINAU, distanceKm, withinChisinau } from '../src/geo.js';
 import { parseIcs } from '../src/ics.js';
 import { isAllowed } from '../src/robots.js';
-import { cleanTitle, normaliseKey } from '../src/text.js';
+import { cleanTitle, decodeEntities, excerpt, EXCERPT_CHARS, normaliseKey } from '../src/text.js';
 import { vibeFor } from '../src/vibe.js';
 
 const fx = (n: string) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
@@ -77,6 +77,21 @@ describe('afisha', () => {
     expect(e.url).toBe('https://afisha.md/ro/events/afisha-recomanda/100197/spirit-of-smokie');
     expect(e.cancelled).toBe(false);
     expect(e.locality).toBeNull();
+    expect(e.description).toMatch(/^Pe 16 decembrie 2026, la ora 19:00/);
+    expect(e.image).toBe('https://i.simpalsmedia.com/afisha.md/cover/775x390/285ee0f9416172b031409547efe5f354.webp');
+  });
+  it('prefers og:image and resolves a relative image against the page', () => {
+    const page = (extra: string, image: unknown) =>
+      `<html><head>${extra}<link rel="canonical" href="https://www.fest.md/ro/evenimente/x/y">` +
+      `<script type="application/ld+json">${JSON.stringify({
+        '@type': 'Event', name: 'X', startDate: '2026-12-09T19:00', image,
+      })}</script></head></html>`;
+    expect(parseAfishaEvent(page('<meta property="og:image" content="https://www.fest.md/large.jpeg">', ['/thumb.jpeg']))!.image)
+      .toBe('https://www.fest.md/large.jpeg');
+    expect(parseAfishaEvent(page('', ['/files/thumb.jpeg']))!.image).toBe('https://www.fest.md/files/thumb.jpeg');
+    expect(parseAfishaEvent(page('', 'http://insecure.example/a.jpg'))!.image).toBeNull();
+    expect(parseAfishaEvent(page('', { url: 'https://cdn.example/a.jpg' }))!.image).toBe('https://cdn.example/a.jpg');
+    expect(parseAfishaEvent(page('', undefined))!.image).toBeNull();
   });
   it('inChisinauLocality: missing or any spelling of Chișinău → true; another town → false', () => {
     for (const l of [null, 'Chișinău', 'Chisinau', 'mun. Chişinău', 'Кишинёв', 'Кишинев', 'Kishinev']) {
@@ -162,6 +177,20 @@ describe('isAllowed', () => {
 });
 
 describe('text', () => {
+  it('excerpt: entities and tags gone, cut at a word with an ellipsis, links dropped', () => {
+    expect(excerpt(' O seară &icirc;n care bunătatea<br/>se transformă &amp; <b>crește</b> ')).toBe(
+      'O seară în care bunătatea se transformă & crește',
+    );
+    const long = 'cuvânt '.repeat(60);
+    const e = excerpt(long)!;
+    expect(Array.from(e).length).toBeLessThanOrEqual(EXCERPT_CHARS + 1);
+    expect(e.endsWith('cuvânt…')).toBe(true);
+    expect(excerpt('Detalii: https://example.com/x și atât')).toBe('Detalii: și atât');
+    expect(excerpt('https://luma.com/abc')).toBeNull();
+    expect(excerpt('   ')).toBeNull();
+    expect(excerpt(null)).toBeNull();
+    expect(decodeEntities('&#259;&#x219;&scedil;&unknown;')).toBe('ășş&unknown;');
+  });
   it('cleanTitle', () => {
     const t = cleanTitle('a'.repeat(85));
     expect(Array.from(t)).toHaveLength(80);

@@ -14,7 +14,7 @@ import type { LatLng } from './geo.js';
 import { distanceKm, withinChisinau } from './geo.js';
 import type { Fetcher } from './http.js';
 import { parseIcs } from './ics.js';
-import { cleanTitle, normaliseKey } from './text.js';
+import { cleanTitle, excerpt, normaliseKey } from './text.js';
 import {
   festCategory,
   festLinks,
@@ -135,6 +135,9 @@ async function collectLuma(source: ImportSource, deps: RunDeps): Promise<Collect
       locationName: ev.location?.split(',')[0].trim() || null,
       startsAt: ev.start,
       endsAt: end,
+      // Luma's feed DESCRIPTION is only "Address: … Hosted by …", nothing worth showing.
+      summary: null,
+      imageUrl: null,
     });
   }
   return {
@@ -230,6 +233,8 @@ async function collectAfisha(source: ImportSource, deps: RunDeps): Promise<Colle
       locationName: ev.venue,
       startsAt: ev.start,
       endsAt: end,
+      summary: excerpt(ev.description),
+      imageUrl: ev.image,
     });
   }
   return {
@@ -359,6 +364,8 @@ async function collectTickets(source: ImportSource, kind: 'iticket' | 'fest', de
       locationName: venueName(ev.venue),
       startsAt: ev.start,
       endsAt: end,
+      summary: excerpt(ev.description),
+      imageUrl: ev.image,
     });
   }
   return {
@@ -408,6 +415,9 @@ function mergeAcrossSources(results: { source: ImportSource; c: Collection }[], 
       if (twin) {
         log(`[${source.id}] ${cand.externalId}: same show as ${twin.sourceId}'s "${twin.c.title}", not imported`);
         dropped.add(cand.externalId);
+        // The kept copy borrows what it lacks (Luma has no picture; some pages no description).
+        twin.c.summary ??= cand.summary;
+        twin.c.imageUrl ??= cand.imageUrl;
       } else {
         mine.push(cand);
       }

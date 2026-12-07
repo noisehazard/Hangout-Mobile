@@ -18,6 +18,33 @@ export interface AfishaEvent {
   /** The venue's coordinates as the page gives them (geo.latitude/longitude), unchecked. */
   lat: number | null;
   lng: number | null;
+  /** The page's own description, raw (may hold entities or tags); the caller cuts an excerpt. */
+  description: string | null;
+  /** The page's share image (og:image, else the event's image), as an absolute https link. */
+  image: string | null;
+}
+
+/** An absolute https link to an image, resolved against the page; anything else is null. */
+export function httpsImage(raw: unknown, pageUrl: string | null): string | null {
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  const s = str(typeof first === 'object' && first !== null ? (first as Json).url : first);
+  if (!s) return null;
+  try {
+    const u = new URL(s.replace(/&amp;/g, '&'), pageUrl ?? undefined);
+    return u.protocol === 'https:' && !u.username && !u.password && u.href.length <= 500 ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function metaContent(html: string, property: string): string | null {
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = m[0];
+    if (new RegExp(`(?:property|name)=["']${property}["']`, 'i').test(tag)) {
+      return /content=["']([^"']*)["']/i.exec(tag)?.[1] ?? null;
+    }
+  }
+  return null;
 }
 
 /** `YYYY-MM-DDTHH:mm[:ss]` with no offset, read as Europe/Chisinau wall-clock time. */
@@ -114,6 +141,7 @@ export function parseAfishaEvent(html: string): AfishaEvent | null {
   const canonical = /<link[^>]*rel="canonical"[^>]*>/i.exec(html)?.[0];
 
   const types: unknown[] = Array.isArray(ev['@type']) ? ev['@type'] : [ev['@type']];
+  const url = canonical ? (/href="([^"]+)"/i.exec(canonical)?.[1] ?? null) : null;
   return {
     type: (types.find((t) => typeof t === 'string') as string | undefined) ?? 'Event',
     name,
@@ -123,10 +151,12 @@ export function parseAfishaEvent(html: string): AfishaEvent | null {
     street: str(loc?.address?.streetAddress),
     locality: str(loc?.address?.addressLocality),
     organiser: orgName && orgName.toLowerCase() !== 'afisha.md' ? orgName : null,
-    url: canonical ? (/href="([^"]+)"/i.exec(canonical)?.[1] ?? null) : null,
+    url,
     cancelled: /EventCancelled|EventPostponed/.test(str(ev.eventStatus) ?? ''),
     lat: num(loc?.geo?.latitude),
     lng: num(loc?.geo?.longitude),
+    description: str(ev.description),
+    image: httpsImage(metaContent(html, 'og:image'), url) ?? httpsImage(ev.image, url),
   };
 }
 

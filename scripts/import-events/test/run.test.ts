@@ -62,6 +62,8 @@ describe('runImport: Luma', () => {
         locationName: 'Green Theater',
         startsAt: new Date('2026-11-28T07:30:00Z'),
         endsAt: new Date('2026-11-28T09:00:00Z'),
+        summary: null,
+        imageUrl: null,
       },
     ]);
     // SF 2023 has ended and Kyiv is outside 25 km: both left out of seen.

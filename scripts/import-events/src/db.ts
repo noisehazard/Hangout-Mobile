@@ -26,6 +26,10 @@ export interface ImportEventInput {
   locationName: string | null;
   startsAt: Date;
   endsAt: Date | null;
+  /** A short excerpt of the source's description (text.excerpt), or null. */
+  summary: string | null;
+  /** The page's share image, an absolute https link, or null. */
+  imageUrl: string | null;
 }
 
 /** An event kept as a plain listing (shown in the website's list) whether or not it has a point. */
@@ -87,7 +91,8 @@ export class PgImporterDb implements ImporterDb {
   async importEvent(e: ImportEventInput): Promise<string> {
     const r = await this.client.query<{ status: string }>(
       `select public.import_event($1::text, $2::text, $3::text, $4::text, $5::text, $6::text,
-         $7::double precision, $8::double precision, $9::text, $10::timestamptz, $11::timestamptz) as status`,
+         $7::double precision, $8::double precision, $9::text, $10::timestamptz, $11::timestamptz,
+         $12::text, $13::text) as status`,
       [
         e.sourceId,
         e.externalId,
@@ -100,6 +105,8 @@ export class PgImporterDb implements ImporterDb {
         e.locationName,
         e.startsAt.toISOString(),
         e.endsAt ? e.endsAt.toISOString() : null,
+        e.summary,
+        e.imageUrl,
       ],
     );
     return r.rows[0].status;
