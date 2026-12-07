@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Alegreya, Onest } from 'next/font/google';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -7,6 +8,19 @@ import { Header } from '@/components/Header';
 import { SessionProvider } from '@/components/SessionProvider';
 
 import './globals.css';
+
+const head = Alegreya({
+  weight: ['500', '700'],
+  subsets: ['latin', 'latin-ext', 'cyrillic'],
+  display: 'swap',
+  variable: '--font-head',
+});
+const body = Onest({
+  weight: ['400', '500', '600', '700'],
+  subsets: ['latin', 'latin-ext', 'cyrillic'],
+  display: 'swap',
+  variable: '--font-body',
+});
 
 export const metadata: Metadata = {
   title: { default: 'Hangout', template: '%s | Hangout' },
@@ -17,7 +31,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${head.variable} ${body.variable}`}>
       <body>
         <SessionProvider>
           <Header />

@@ -1,15 +1,32 @@
-/* Copied from apps/mobile/src/theme.ts so the site reads as the same product. */
+/* Paper and brick noticeboard look. Light only. */
 :root {
-  --color-accent: #ff385c;
-  /* Darker brand red for text and button fills: 5.45:1 on white (the plain accent is 3.5:1, below WCAG AA). */
-  --color-accent-strong: #d01440;
-  --color-accent-soft: #ffe9ee;
-  --color-text: #111111;
-  --color-text-muted: #60646c;
-  --color-border: #e6e6ea;
-  --color-bg: #ffffff;
-  --color-bg-element: #f4f4f6;
-  --color-success: #0a7d2c;
+  --color-bg: #f6f0e4; /* paper */
+  --color-card: #fffcf5;
+  --color-text: #221c17; /* ink */
+  --color-text-muted: #6b6157;
+  --color-border: #e2d6c2; /* rule */
+  --color-border-strong: #9a8a70; /* darkened from #b9a88e to reach 3:1 on cards */
+  --color-accent: #a8402a; /* brick */
+  --color-accent-strong: #a8402a;
+  --color-accent-soft: #f3ded5;
+  --color-success: #55613a; /* olive */
+  --color-mustard: #e2b04a; /* never text on paper */
+  --color-slate: #3f5a73;
+  --color-bg-element: #efe7d8; /* neutral warm grey for hovers and quiet fills */
+
+  --font-head: 'Alegreya', Georgia, serif;
+  --font-body: 'Onest', system-ui, sans-serif;
+
+  --radius: 6px;
+  --radius-chip: 999px;
+  --shadow-float: 0 2px 6px rgba(60, 40, 20, 0.14);
+
+  --text-xs: 13px;
+  --text-sm: 15px;
+  --text-md: 17px;
+  --text-lg: 20px;
+  --text-xl: 26px;
+  --text-2xl: 34px;
 
   --space-xs: 4px;
   --space-sm: 8px;
