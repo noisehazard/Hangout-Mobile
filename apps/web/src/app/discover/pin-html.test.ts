@@ -35,7 +35,7 @@ describe('pin html', () => {
 
   it('loads a listing image through the image optimiser', () => {
     const url = pinThumbUrl(ev({ source: { name: 'afisha.md', url: 'https://afisha.md/e/1', imageUrl: 'https://i.simpalsmedia.com/a b.webp' } }));
-    expect(url).toBe('/_next/image?url=https%3A%2F%2Fi.simpalsmedia.com%2Fa%20b.webp&w=128&q=70');
+    expect(url).toBe('/_next/image?url=https%3A%2F%2Fi.simpalsmedia.com%2Fa%20b.webp&w=128&q=75');
   });
 
   it('badges friends going and marks busy hangouts hot', () => {

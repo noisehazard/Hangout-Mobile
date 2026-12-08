@@ -26,7 +26,8 @@ export function isHot(e: DiscoverEvent): boolean {
 export function pinThumbUrl(e: DiscoverEvent): string | null {
   if (e.photoUrl) return e.photoUrl;
   const listing = e.source?.imageUrl;
-  return listing ? `/_next/image?url=${encodeURIComponent(listing)}&w=128&q=70` : null;
+  // q must be one of next.config `images.qualities` (default [75]), or the optimiser answers 400.
+  return listing ? `/_next/image?url=${encodeURIComponent(listing)}&w=128&q=75` : null;
 }
 
 /** The hangout a cluster shows on top: most friends going, then most going, then soonest. */
