@@ -54,10 +54,13 @@ export function popDelayMs(id: string): number {
   return (h % 6) * 60;
 }
 
-/** One hangout's pin: its picture (or its time), a friends badge, and its title under it. */
-export function pinHtml(e: DiscoverEvent, timeLabel: string, live: boolean): string {
+/**
+ * One hangout's pin: its picture (or its time), a friends badge, and its title under it. `pop` adds the pop-in;
+ * Leaflet rebuilds a marker's element whenever clusters re-form, so the map asks for it only the first time.
+ */
+export function pinHtml(e: DiscoverEvent, timeLabel: string, live: boolean, pop = true): string {
   const friends = friendsOf(e);
-  const cls = ['glow-pin', isHot(e) && 'is-hot', live && 'is-live'].filter(Boolean).join(' ');
+  const cls = ['glow-pin', pop && 'pops', isHot(e) && 'is-hot', live && 'is-live'].filter(Boolean).join(' ');
   const badge =
     friends > 0
       ? `<span class="glow-pin-friends" title="${friends} friend${friends === 1 ? '' : 's'} going">${PEOPLE_ICON}${friends}</span>`
@@ -71,10 +74,10 @@ export function pinHtml(e: DiscoverEvent, timeLabel: string, live: boolean): str
 }
 
 /** A cluster: its cover hangout's picture on a little stack, with the count. */
-export function clusterHtml(cover: DiscoverEvent | undefined, count: number): string {
+export function clusterHtml(cover: DiscoverEvent | undefined, count: number, pop = true): string {
   const hot = cover && isHot(cover) ? ' is-hot' : '';
   return (
-    `<div class="glow-cluster${hot}">` +
+    `<div class="glow-cluster${pop ? ' pops' : ''}${hot}">` +
     `<div class="glow-cluster-back"></div>` +
     `<div class="glow-pin-photo">${thumb(cover, String(count))}</div>` +
     `<span class="glow-cluster-count">${count}</span>` +

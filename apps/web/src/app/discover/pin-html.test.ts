@@ -42,9 +42,15 @@ describe('pin html', () => {
     expect(pinHtml(base, '20:00', false)).not.toContain('glow-pin-friends');
     const html = pinHtml(ev({ friendsGoing: 3, goingCount: HOT_GOING }), '20:00', true);
     expect(html).toContain('3 friends going');
-    expect(html).toContain('class="glow-pin is-hot is-live"');
+    expect(html).toContain('class="glow-pin pops is-hot is-live"');
     expect(html).toMatch(/animation-delay:(0|60|120|180|240|300)ms/);
     expect(pinHtml(ev({ friendsGoing: 1 }), '20:00', false)).toContain('1 friend going');
+  });
+
+  it('pops in only when asked', () => {
+    expect(pinHtml(base, '20:00', false, false)).toContain('class="glow-pin"');
+    expect(clusterHtml(undefined, 3, false)).toContain('class="glow-cluster"');
+    expect(clusterHtml(undefined, 3)).toContain('class="glow-cluster pops"');
   });
 
   it('covers a cluster with the hangout most friends go to, then the busiest', () => {
@@ -53,7 +59,7 @@ describe('pin html', () => {
     const c = ev({ id: 'c', goingCount: 30 });
     expect(clusterCover([a, b, c])?.id).toBe('b');
     expect(clusterCover([a, c])?.id).toBe('c');
-    expect(clusterHtml(c, 5)).toContain('glow-cluster is-hot');
+    expect(clusterHtml(c, 5)).toContain('glow-cluster pops is-hot');
     expect(clusterHtml(undefined, 5)).toContain('<span class="glow-cluster-count">5</span>');
   });
 });

@@ -78,12 +78,26 @@ function MapSync({ view, onBounds, onSelect }: Pick<Props, 'view' | 'onBounds' |
   return null;
 }
 
-function pinIcon(event: DiscoverEvent): L.DivIcon {
-  return L.divIcon({
-    className: 'event-pin-anchor',
-    iconSize: [0, 0],
-    html: pinHtml(event, pinTimeLabel(event.startsAt, event.endsAt), isLive(event.startsAt, event.endsAt)),
-  });
+const pinMarkup = (event: DiscoverEvent, pop: boolean) =>
+  pinHtml(event, pinTimeLabel(event.startsAt, event.endsAt), isLive(event.startsAt, event.endsAt), pop);
+
+/**
+ * A pin's icon. Leaflet builds a new element from it each time the pin goes on the map (clusters re-form on every
+ * zoom, pan and refetch), so whether it pops is decided then: only if the hangout hasn't been on screen yet.
+ */
+class PinIcon extends L.DivIcon {
+  constructor(
+    private readonly event: DiscoverEvent,
+    private readonly shown: Set<string>,
+  ) {
+    super({ className: 'event-pin-anchor', iconSize: [0, 0] });
+  }
+
+  override createIcon(oldIcon?: HTMLElement): HTMLElement {
+    this.options.html = pinMarkup(this.event, !this.shown.has(this.event.id));
+    this.shown.add(this.event.id);
+    return super.createIcon(oldIcon);
+  }
 }
 
 /** Which event each pin shows, so a cluster can list its events (markercluster hands back markers). */
@@ -188,12 +202,21 @@ function ClusterPopup({
   );
 }
 
-function EventPin({ event, active, onHover, onSelect }: { event: DiscoverEvent; active: boolean } & Pick<Props, 'onHover' | 'onSelect'>) {
+function EventPin({
+  event,
+  active,
+  shown,
+  onHover,
+  onSelect,
+}: { event: DiscoverEvent; active: boolean; /** Hangouts already on screen once (pin or cluster). */ shown: Set<string> } & Pick<
+  Props,
+  'onHover' | 'onSelect'
+>) {
   const marker = useRef<L.Marker | null>(null);
-  // Rebuilt only when what the pin shows changes; the highlight is a class, so it doesn't pop in again.
+  // Rebuilt only when what the pin shows changes; the highlight is a class, so it doesn't rebuild.
   const friends = friendsOf(event);
   const icon = useMemo(
-    () => pinIcon(event),
+    () => new PinIcon(event, shown),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [event.id, event.title, event.photoUrl, event.source?.imageUrl, event.startsAt, event.endsAt, event.goingCount, friends],
   );
@@ -235,18 +258,26 @@ function Pins({ events, hoveredId, selectedId, onHover, onSelect }: Omit<Props, 
   const byIdRef = useRef(byId);
   // eslint-disable-next-line react-hooks/refs
   byIdRef.current = byId;
-  const clusterIcon = useCallback((cluster: L.MarkerCluster): L.DivIcon => {
-    const children = cluster.getAllChildMarkers().flatMap((m) => {
-      const id = pinEvent.get(m);
-      const e = id ? byIdRef.current.get(id) : undefined;
-      return e ? [e] : [];
-    });
-    return L.divIcon({
-      className: 'event-pin-anchor',
-      iconSize: [0, 0],
-      html: clusterHtml(clusterCover(children), cluster.getChildCount()),
-    });
-  }, []);
+  // Every hangout pops in once, the first time it's on screen, as a pin or inside a cluster; zooming, panning
+  // and refetching re-form clusters and rebuild pins without popping them again.
+  const [shown] = useState(() => new Set<string>()); // one Set for the map's life, filled as hangouts show
+  const clusterIcon = useCallback(
+    (cluster: L.MarkerCluster): L.DivIcon => {
+      const children = cluster.getAllChildMarkers().flatMap((m) => {
+        const id = pinEvent.get(m);
+        const e = id ? byIdRef.current.get(id) : undefined;
+        return e ? [e] : [];
+      });
+      const pop = children.some((e) => !shown.has(e.id));
+      for (const e of children) shown.add(e.id);
+      return L.divIcon({
+        className: 'event-pin-anchor',
+        iconSize: [0, 0],
+        html: clusterHtml(clusterCover(children), cluster.getChildCount(), pop),
+      });
+    },
+    [shown],
+  );
 
   const cancelClose = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -305,7 +336,14 @@ function Pins({ events, hoveredId, selectedId, onHover, onSelect }: Omit<Props, 
         }}
       >
         {events.map((e) => (
-          <EventPin key={e.id} event={e} active={e.id === hoveredId || e.id === selectedId} onHover={onHover} onSelect={onSelect} />
+          <EventPin
+            key={e.id}
+            event={e}
+            active={e.id === hoveredId || e.id === selectedId}
+            shown={shown}
+            onHover={onHover}
+            onSelect={onSelect}
+          />
         ))}
       </MarkerClusterGroup>
       {list && (

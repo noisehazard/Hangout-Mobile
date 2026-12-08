@@ -99,10 +99,11 @@ body:has(.discover) .search-segment { border-radius: 999px; }
 }
 .glow-pin, .glow-cluster {
   position: absolute; left: 0; top: 0; cursor: pointer;
-  animation: glow-pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   transition: scale 0.15s ease;
   font-family: var(--font-glow), system-ui, sans-serif;
 }
+/* Only a hangout's first appearance pops (see pinHtml). */
+.pops { animation: glow-pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 .glow-pin {
   translate: -50% -30px; transform-origin: 50% 30px;
   display: flex; flex-direction: column; align-items: center; gap: 5px; width: max-content; max-width: 150px;
@@ -148,6 +149,6 @@ body:has(.discover) .search-segment { border-radius: 999px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .glow-pin, .glow-cluster, .is-hot .glow-pin-photo::before { animation: none; }
+  .pops, .is-hot .glow-pin-photo::before { animation: none; }
   .discover-card { transition: none; }
 }
