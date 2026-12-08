@@ -9,7 +9,7 @@ import type { BBox } from '@hangout/shared';
 import L from 'leaflet';
 // Loads the MarkerCluster typings into the leaflet namespace (react-leaflet-cluster imports the plugin itself).
 import type {} from 'leaflet.markercluster';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 
@@ -17,6 +17,7 @@ import { flyerParts, isLive, pinTimeLabel } from '@/lib/event-time';
 import { type LatLng, normalizeBounds } from '@/lib/geo';
 
 import { clusterRows } from './cluster-rows';
+import { clusterCover, clusterHtml, friendsOf, pinHtml } from './pin-html';
 import type { DiscoverEvent } from './useDiscover';
 
 export type MapView = { center: LatLng; zoom: number; /** Changes when the map should move there. */ key: number };
@@ -37,12 +38,31 @@ function reportBounds(map: L.Map, onBounds: (b: BBox) => void) {
   onBounds(normalizeBounds({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }));
 }
 
+/**
+ * How far right of the map's middle a place should sit so the floating list (md+) doesn't hide it: half the
+ * list's width plus its gap. 0 on phones.
+ */
+function panelShift(map: L.Map): number {
+  const el = map.getContainer();
+  if (el.clientWidth < 768) return 0;
+  // Matches evening.css: --panel-w is min(440px, 42vw) and --panel-gap 20px.
+  return (Math.min(440, window.innerWidth * 0.42) + 20) / 2;
+}
+
+/** The map centre that shows `at` in the middle of the area the list doesn't cover. */
+function shiftedCenter(map: L.Map, at: LatLng, zoom: number): L.LatLng {
+  const p = map.project([at.lat, at.lng], zoom).subtract([panelShift(map), 0]);
+  return map.unproject(p, zoom);
+}
+
 function MapSync({ view, onBounds, onSelect }: Pick<Props, 'view' | 'onBounds' | 'onSelect'>) {
   const map = useMap();
   // Marker clicks don't bubble to the map, so a map click is a click on empty map.
   useMapEvents({ moveend: () => reportBounds(map, onBounds), click: () => onSelect(null) });
 
   useEffect(() => {
+    const shift = panelShift(map);
+    if (shift) map.setView(shiftedCenter(map, view.center, view.zoom), view.zoom, { animate: false });
     reportBounds(map, onBounds);
     // Only once on mount; later reports come from moveend.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -50,7 +70,7 @@ function MapSync({ view, onBounds, onSelect }: Pick<Props, 'view' | 'onBounds' |
 
   useEffect(() => {
     if (view.key === 0) return; // the initial view is the MapContainer's own
-    map.flyTo([view.center.lat, view.center.lng], view.zoom, { duration: 0.8 });
+    map.flyTo(shiftedCenter(map, view.center, view.zoom), view.zoom, { duration: 0.8 });
     // Move only when asked (key), not when the parent re-renders with an equal view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, view.key]);
@@ -58,21 +78,11 @@ function MapSync({ view, onBounds, onSelect }: Pick<Props, 'view' | 'onBounds' |
   return null;
 }
 
-function pinIcon(event: DiscoverEvent, active: boolean): L.DivIcon {
-  const live = isLive(event.startsAt, event.endsAt);
-  const cls = ['event-pin', active && 'is-active', live && 'is-live'].filter(Boolean).join(' ');
+function pinIcon(event: DiscoverEvent): L.DivIcon {
   return L.divIcon({
     className: 'event-pin-anchor',
     iconSize: [0, 0],
-    html: `<div class="${cls}">${pinTimeLabel(event.startsAt, event.endsAt)}</div>`,
-  });
-}
-
-function clusterIcon(cluster: L.MarkerCluster): L.DivIcon {
-  return L.divIcon({
-    className: 'event-pin-anchor',
-    iconSize: [0, 0],
-    html: `<div class="event-cluster">${cluster.getChildCount()}</div>`,
+    html: pinHtml(event, pinTimeLabel(event.startsAt, event.endsAt), isLive(event.startsAt, event.endsAt)),
   });
 }
 
@@ -179,12 +189,21 @@ function ClusterPopup({
 }
 
 function EventPin({ event, active, onHover, onSelect }: { event: DiscoverEvent; active: boolean } & Pick<Props, 'onHover' | 'onSelect'>) {
-  // Rebuilt only when the highlight or the event changes, not on every parent render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const icon = useMemo(() => pinIcon(event, active), [event.id, event.vibe, event.startsAt, event.endsAt, active]);
+  const marker = useRef<L.Marker | null>(null);
+  // Rebuilt only when what the pin shows changes; the highlight is a class, so it doesn't pop in again.
+  const friends = friendsOf(event);
+  const icon = useMemo(
+    () => pinIcon(event),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [event.id, event.title, event.photoUrl, event.source?.imageUrl, event.startsAt, event.endsAt, event.goingCount, friends],
+  );
+  useEffect(() => {
+    marker.current?.getElement()?.querySelector('.glow-pin')?.classList.toggle('is-active', active);
+  }, [active, icon]);
   return (
     <Marker
       ref={(m) => {
+        marker.current = m;
         if (m) pinEvent.set(m, event.id);
       }}
       position={[event.latitude, event.longitude]}
@@ -192,6 +211,7 @@ function EventPin({ event, active, onHover, onSelect }: { event: DiscoverEvent; 
       title={event.title}
       zIndexOffset={active ? 1000 : 0}
       eventHandlers={{
+        add: (e) => (e.target as L.Marker).getElement()?.querySelector('.glow-pin')?.classList.toggle('is-active', active),
         click: () => onSelect(event.id),
         mouseover: () => onHover(event.id),
         mouseout: () => onHover(null),
@@ -210,6 +230,23 @@ function Pins({ events, hoveredId, selectedId, onHover, onSelect }: Omit<Props, 
   const [hover] = useState(canHover);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const byId = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
+  // markercluster keeps the first iconCreateFunction, so it reads the current events through a ref. Set during
+  // render: the pins (children) add their markers, and clusters build icons, before this component's effects run.
+  const byIdRef = useRef(byId);
+  // eslint-disable-next-line react-hooks/refs
+  byIdRef.current = byId;
+  const clusterIcon = useCallback((cluster: L.MarkerCluster): L.DivIcon => {
+    const children = cluster.getAllChildMarkers().flatMap((m) => {
+      const id = pinEvent.get(m);
+      const e = id ? byIdRef.current.get(id) : undefined;
+      return e ? [e] : [];
+    });
+    return L.divIcon({
+      className: 'event-pin-anchor',
+      iconSize: [0, 0],
+      html: clusterHtml(clusterCover(children), cluster.getChildCount()),
+    });
+  }, []);
 
   const cancelClose = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -300,6 +337,7 @@ export default function EventMap({ events, view, hoveredId, selectedId, onHover,
       worldCopyJump
     >
       <TileLayer
+        className="glow-tiles"
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         maxZoom={19}
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

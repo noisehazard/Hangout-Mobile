@@ -1,0 +1,153 @@
+/*
+ * Evening glow: Discover's look (dusky plum, warm amber, Manrope). Only the Discover page uses it for now; the
+ * rest of the site keeps the noticeboard look. Scoped to the page through :has, so the header, its search pill,
+ * the bottom tabs and dialogs opened from Discover match it.
+ */
+body:has(.discover) {
+  --color-bg: #2b2240; /* plum night */
+  --color-card: #3a2f57;
+  --color-text: #f7eee6;
+  --color-text-muted: #cfc3e6;
+  --color-border: #4a3f69;
+  --color-border-strong: #8a7db0;
+  --color-accent: #ffc98b; /* warm amber, for text */
+  --color-accent-strong: #ffb36b; /* amber fills, with plum text */
+  --color-accent-soft: #4a3f69;
+  --color-success: #9bd08a;
+  --color-bg-element: #46396a;
+  --color-on-accent: #2b2240;
+
+  --radius: 18px;
+  --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.38);
+  --font-head: var(--font-glow);
+  --font-body: var(--font-glow);
+  font-family: var(--font-glow), system-ui, sans-serif;
+}
+body:has(.discover) .btn { color: var(--color-on-accent); border-radius: 999px; font-weight: 800; }
+body:has(.discover) .btn-ghost { border-radius: 999px; }
+body:has(.discover) .site-header { background: rgba(43, 34, 64, 0.97); }
+body:has(.discover) .logo { color: var(--color-accent); font-weight: 800; letter-spacing: -0.02em; }
+body:has(.discover) .logo-dot { color: var(--color-accent-strong); }
+body:has(.discover) .search-pill-bar { border-radius: 999px; background: var(--color-card); }
+body:has(.discover) .search-pill-icon { border-radius: 50%; color: var(--color-on-accent); }
+body:has(.discover) .search-segment { border-radius: 999px; }
+
+/* ---------- Desktop: the map fills the page, the list floats over it ---------- */
+@media (min-width: 768px) {
+  .discover {
+    --panel-w: min(440px, 42vw);
+    --panel-gap: 20px;
+    display: block; position: relative; height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h));
+  }
+  .discover-map { position: absolute; inset: 0; height: auto; }
+  .discover-list {
+    position: absolute; z-index: 10; top: var(--panel-gap); left: var(--panel-gap); bottom: var(--panel-gap);
+    width: var(--panel-w); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    padding: var(--space-lg); background: var(--color-bg); border-radius: 32px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+  .discover-grid { grid-template-columns: minmax(0, 1fr); }
+  .discover-card { scroll-margin: var(--space-md); }
+  .map-controls { left: calc(var(--panel-w) + var(--panel-gap) + (100% - var(--panel-w) - var(--panel-gap)) / 2); }
+  .discover .leaflet-top.leaflet-left { left: calc(var(--panel-w) + var(--panel-gap) * 2); top: 8px; }
+}
+
+.discover-title { font-size: 28px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; }
+.discover-heading { font-weight: 800; }
+
+/* ---------- Cards ---------- */
+.discover-card { border: 0; border-radius: 24px; background: var(--color-card); transition: box-shadow 0.15s ease, transform 0.15s ease; }
+.discover-card:hover { transform: translateY(-2px); }
+.discover-card-link { border-radius: 24px; }
+.discover-card-media { aspect-ratio: 16 / 9; border-radius: 24px 24px 0 0; }
+.discover-card[data-highlighted] { border-color: transparent; box-shadow: 0 0 0 3px var(--color-accent-strong); }
+.discover-card-body { padding: 12px 16px 16px; }
+.discover-card-title { font-weight: 800; }
+.discover-card-going { color: var(--color-accent); }
+.discover-badge { border-radius: 999px; padding: 3px 10px; background: rgba(43, 34, 64, 0.88); border: 0; }
+.discover-badge-live { background: var(--color-success); color: var(--color-on-accent); }
+.discover-badge-live .live-dot { background: var(--color-on-accent); }
+.discover-state { border-radius: 24px; border-color: var(--color-border-strong); }
+.more-event { border-radius: 18px; }
+.more-events-list > li + li { margin-top: var(--space-sm); }
+
+/* ---------- Map ---------- */
+.event-map { background: #2b2240; }
+/* OpenStreetMap's tiles, turned into a plum night map. */
+.glow-tiles { filter: invert(1) grayscale(1) contrast(0.9) brightness(0.6) sepia(1) saturate(2.4) hue-rotate(218deg) brightness(1.15); }
+.event-map .leaflet-control-zoom a { background: var(--color-bg); color: var(--color-text); border-color: var(--color-border); }
+.event-map .leaflet-control-zoom a:hover { background: var(--color-bg-element); }
+.event-map .leaflet-control-attribution { background: rgba(43, 34, 64, 0.85); color: var(--color-text-muted); border-radius: 10px 0 0 0; }
+.event-map .leaflet-control-attribution a { color: var(--color-accent); }
+.map-chip { border: 0; background: rgba(43, 34, 64, 0.94); }
+.map-chip-action { background: var(--color-accent-strong); color: var(--color-on-accent); }
+.map-follow input { accent-color: var(--color-accent-strong); }
+.map-toggle { border-radius: 999px; background: var(--color-accent-strong); color: var(--color-on-accent); font-weight: 800; }
+.map-selected { border: 0; border-radius: 28px; }
+
+/* ---------- Pins: a hangout's picture that pops in ---------- */
+@keyframes glow-pop {
+  0% { transform: scale(0) rotate(0); }
+  55% { transform: scale(1.12) rotate(-4deg); }
+  75% { transform: scale(0.96) rotate(3deg); }
+  90% { transform: scale(1.02) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes glow-ember {
+  0%, 100% { transform: scale(1); opacity: 0.75; }
+  40% { transform: scale(1.1); opacity: 1; }
+  70% { transform: scale(1.03); opacity: 0.85; }
+}
+.glow-pin, .glow-cluster {
+  position: absolute; left: 0; top: 0; cursor: pointer;
+  animation: glow-pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  transition: scale 0.15s ease;
+  font-family: var(--font-glow), system-ui, sans-serif;
+}
+.glow-pin {
+  translate: -50% -30px; transform-origin: 50% 30px;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: max-content; max-width: 150px;
+}
+.glow-pin:hover, .glow-pin.is-active { scale: 1.1; }
+.glow-pin-photo {
+  position: relative; width: 56px; height: 56px; box-sizing: border-box; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border: 3px solid #fff4e8; border-radius: 18px; background: #6b5a8e; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+/* Leaflet sizes marker images `width: auto` with a longer selector, so this one is longer still. */
+.event-map .leaflet-marker-pane .glow-pin-photo img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 15px; }
+.glow-pin-fallback { padding: 0 4px; color: #fff4e8; font-size: 12px; font-weight: 800; line-height: 1.1; text-align: center; }
+.glow-pin.is-active .glow-pin-photo { border-color: #ffb36b; }
+.glow-pin.is-live .glow-pin-photo { box-shadow: 0 0 0 3px #9bd08a, 0 8px 20px rgba(0, 0, 0, 0.45); }
+.glow-pin-friends {
+  position: absolute; right: -14px; top: -10px; display: inline-flex; align-items: center; gap: 3px;
+  padding: 3px 7px; border-radius: 999px; background: #ffb36b; color: #2b2240;
+  font-size: 12px; font-weight: 800; line-height: 1; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.glow-pin-title {
+  max-width: 150px; padding: 3px 10px; border-radius: 999px; background: rgba(43, 34, 64, 0.92); color: #f7eee6;
+  font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* Busy hangouts: a slow ember behind the picture. */
+.is-hot .glow-pin-photo::before {
+  content: ''; position: absolute; z-index: -1; inset: -30px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 150, 70, 0.6), rgba(255, 120, 60, 0.2) 50%, rgba(255, 120, 60, 0) 72%);
+  animation: glow-ember 2.8s ease-in-out infinite;
+}
+
+.glow-cluster { translate: -50% -50%; width: 62px; height: 62px; }
+.glow-cluster:hover { scale: 1.08; }
+.glow-cluster-back {
+  position: absolute; left: 8px; top: -4px; width: 54px; height: 54px; box-sizing: border-box;
+  border: 3px solid #fff4e8; border-radius: 18px; background: #4a3f69;
+}
+.glow-cluster .glow-pin-photo { position: absolute; left: 0; top: 6px; }
+.glow-cluster-count {
+  position: absolute; right: -12px; bottom: -8px; min-width: 28px; height: 28px; padding: 0 7px; box-sizing: border-box;
+  border: 2px solid #2b2240; border-radius: 14px; background: #ffb36b; color: #2b2240;
+  font-size: 13px; font-weight: 800; line-height: 24px; text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-pin, .glow-cluster, .is-hot .glow-pin-photo::before { animation: none; }
+  .discover-card { transition: none; }
+}

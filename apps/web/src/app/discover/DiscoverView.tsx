@@ -1,6 +1,7 @@
 'use client';
 
 import './discover.css';
+import './evening.css';
 
 import type { BBox, EventCard as SignedInCard } from '@hangout/shared';
 import dynamic from 'next/dynamic';
@@ -179,6 +180,7 @@ export function DiscoverView() {
     />
   );
 
+  const withFriends = events.filter((e) => 'friendsGoing' in e && e.friendsGoing > 0).length;
   const selected = selectedId ? events.find((e) => e.id === selectedId) : undefined;
   const firstLoad = loading && events.length === 0 && !error;
 
@@ -219,7 +221,11 @@ export function DiscoverView() {
         )}
 
         <div className="discover-head">
-          <h1 className="discover-title">Hangouts near {place.label}</h1>
+          <h1 className="discover-title">
+            {withFriends > 0
+              ? `Your friends are going to ${withFriends} ${withFriends === 1 ? 'hangout' : 'hangouts'} here`
+              : `What's on near ${place.label}`}
+          </h1>
           {!firstLoad && !error && events.length > 0 && (
             <p className="discover-sub">
               {events.length} {events.length === 1 ? 'hangout' : 'hangouts'} in this area

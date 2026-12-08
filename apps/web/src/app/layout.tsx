@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Alegreya, Onest } from 'next/font/google';
+import { Alegreya, Manrope, Onest } from 'next/font/google';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -22,6 +22,15 @@ const body = Onest({
   variable: '--font-body',
 });
 
+// Discover's Evening glow look. Not preloaded: only Discover uses it so far.
+const glow = Manrope({
+  weight: ['500', '600', '700', '800'],
+  subsets: ['latin', 'latin-ext', 'cyrillic'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-glow',
+});
+
 export const metadata: Metadata = {
   title: { default: 'Hangout', template: '%s | Hangout' },
   description: 'Find spontaneous hangouts happening near you.',
@@ -31,7 +40,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${head.variable} ${body.variable}`}>
+    <html lang="en" className={`${head.variable} ${body.variable} ${glow.variable}`}>
       <body>
         <SessionProvider>
           <Header />
