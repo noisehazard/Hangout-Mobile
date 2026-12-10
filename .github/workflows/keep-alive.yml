@@ -4,6 +4,9 @@ name: Keep API awake
 # first visitor after that waits up to a minute. A ping every 10 minutes keeps it up.
 # GitHub may run scheduled jobs a few minutes late, and turns schedules off after 60
 # days without commits to the repo; re-enable it under Actions if that happens.
+# In practice GitHub ran it about twice a day, so the API now also pings itself every
+# 10 minutes (apps/api/src/keep-awake.ts); this job is the backup that wakes it after
+# a crash or redeploy.
 
 on:
   schedule:

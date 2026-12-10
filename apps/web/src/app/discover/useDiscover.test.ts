@@ -11,7 +11,7 @@ vi.mock('@/lib/api', () => ({
 }));
 vi.mock('@/components/SessionProvider', () => ({ useSession: () => sessionState }));
 
-import { useDiscover } from './useDiscover';
+import { RETRY_DELAYS_MS, useDiscover } from './useDiscover';
 
 const A: BBox = { minLat: 46.9, minLng: 28.7, maxLat: 47.1, maxLng: 28.9 };
 const B: BBox = { minLat: 46.95, minLng: 28.75, maxLat: 47.05, maxLng: 28.85 };
@@ -139,11 +139,34 @@ describe('useDiscover', () => {
     expect(browsePublic).toHaveBeenCalledTimes(2);
   });
 
-  it('reports an error and retries', async () => {
-    browsePublic.mockRejectedValueOnce(new Error('down'));
+  it('keeps retrying quietly while the API wakes up, without the visitor refreshing', async () => {
+    browsePublic.mockRejectedValueOnce(new Error('Failed to fetch')).mockRejectedValueOnce({ status: 502 });
+    const { result } = setup({ bbox: A, followMap: true });
+    await flush();
+    expect(result.current.error).toBe(false);
+    expect(result.current.loading).toBe(true);
+    await flush(RETRY_DELAYS_MS[0] + RETRY_DELAYS_MS[1]);
+    expect(browsePublic).toHaveBeenCalledTimes(3);
+    expect(result.current.error).toBe(false);
+    expect(result.current.events.map((e) => e.id)).toEqual(['p1']);
+  });
+
+  it('shows a client error at once, without retrying', async () => {
+    browsePublic.mockRejectedValueOnce({ status: 400 });
     const { result } = setup({ bbox: A, followMap: true });
     await flush();
     expect(result.current.error).toBe(true);
+    expect(browsePublic).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an error once the retries run out, and retries on request', async () => {
+    browsePublic.mockRejectedValue(new Error('down'));
+    const { result } = setup({ bbox: A, followMap: true });
+    await flush();
+    await flush(RETRY_DELAYS_MS.reduce((a, b) => a + b, 0));
+    expect(result.current.error).toBe(true);
+    expect(browsePublic).toHaveBeenCalledTimes(RETRY_DELAYS_MS.length + 1);
+    browsePublic.mockResolvedValue({ events: [card('p1')], truncated: false });
     await act(async () => result.current.retry());
     await flush(0);
     expect(result.current.error).toBe(false);

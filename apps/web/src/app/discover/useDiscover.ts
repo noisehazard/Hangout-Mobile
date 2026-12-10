@@ -8,6 +8,17 @@ import { api } from '@/lib/api';
 
 export const MAP_DEBOUNCE_MS = 400;
 
+/**
+ * Waits before each automatic retry: about a minute in all, the time the API takes to wake up on
+ * Render's free plan. Only network failures and server errors are retried; a 4xx is shown at once.
+ */
+export const RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
+
+const worthRetrying = (err: unknown) => {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status !== 'number' || status >= 500;
+};
+
 export type DiscoverEvent = PublicEventCard | EventCard;
 
 type Options = {
@@ -63,18 +74,31 @@ export function useDiscover({ bbox, window, vibe, followMap, placeKey }: Options
     if (!requestKey || !committed) return;
     const ctrl = new AbortController();
     const q = { bbox: committed, window, vibe: vibe ?? undefined };
-    const request: Promise<{ events: DiscoverEvent[]; truncated: boolean }> = signedIn
-      ? api.browse(q)
-      : api.browsePublic(q);
-    request.then(
-      (r) => {
-        if (!ctrl.signal.aborted) setResult({ key: requestKey, events: r.events, truncated: r.truncated, error: false });
-      },
-      () => {
-        if (!ctrl.signal.aborted) setResult((s) => ({ ...s, key: requestKey, error: true }));
-      },
-    );
-    return () => ctrl.abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = (n: number) => {
+      const request: Promise<{ events: DiscoverEvent[]; truncated: boolean }> = signedIn
+        ? api.browse(q)
+        : api.browsePublic(q);
+      request.then(
+        (r) => {
+          if (!ctrl.signal.aborted) setResult({ key: requestKey, events: r.events, truncated: r.truncated, error: false });
+        },
+        (err: unknown) => {
+          if (ctrl.signal.aborted) return;
+          // A sleeping API fails for a while as it wakes; keep loading quietly instead of showing an error.
+          if (n < RETRY_DELAYS_MS.length && worthRetrying(err)) {
+            timer = setTimeout(() => attempt(n + 1), RETRY_DELAYS_MS[n]);
+            return;
+          }
+          setResult((s) => ({ ...s, key: requestKey, error: true }));
+        },
+      );
+    };
+    attempt(0);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
   }, [requestKey, committed, signedIn, window, vibe]);
 
   const current = requestKey !== null && result.key === requestKey;
